@@ -1346,7 +1346,7 @@
 // ══════════════════════════════════════════
 //  CONFIG
 // ══════════════════════════════════════════
-const APP_VERSION = '2.5.1';
+const APP_VERSION = '2.5.2';
 const SUPABASE_FUNC_URL = 'https://uazonbacmpwuznugirru.supabase.co/functions/v1/loyverse-menu';
 const ADMIN_API_URL = 'https://uazonbacmpwuznugirru.supabase.co/functions/v1/admin-api';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVhem9uYmFjbXB3dXpudWdpcnJ1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI2NDYzNTAsImV4cCI6MjA4ODIyMjM1MH0.87QkFnCL1AfI3oUu8bR2NPuUD44n3BfUX1nA-Bb360I';
@@ -1975,6 +1975,11 @@ function tieneOpciones(it) {
   return !!it && ((Array.isArray(it.m)&&it.m.length>0) || (Array.isArray(it.v)&&it.v.length>1));
 }
 let modalOptsItem=null, modalSel={v:0,m:{}};
+// Máximo de opciones por grupo (Loyverse no tiene reglas min/max). 0 = sin límite.
+const LIMITES_OPC = { 'arma tu combo':1, 'agrega tu bebida':1, 'agranda tu burger':1 };
+const modalLimites = {};
+function limiteOpc(nombre){ const k=String(nombre||'').normalize('NFC').trim().toLowerCase(); return LIMITES_OPC[k]||0; }
+function limiteGrupo(key){ return modalLimites[key]||0; }
 function renderModalOpts() {
   const box=document.getElementById('modalOpts');
   box.replaceChildren();
@@ -1989,7 +1994,12 @@ function renderModalOpts() {
       if (tipo==='radio') { modalSel.v=idx; }
       else {
         const set=modalSel.m[grupo]||(modalSel.m[grupo]=new Set());
-        inp.checked?set.add(idx):set.delete(idx);
+        if (inp.checked) {
+          const lim=limiteGrupo(grupo);
+          if (lim===1) set.clear();
+          else if (lim>1 && set.size>=lim) { inp.checked=false; return; }
+          set.add(idx);
+        } else set.delete(idx);
       }
       renderModalOpts(); recalcModal();
     };
@@ -2012,7 +2022,8 @@ function renderModalOpts() {
   }
   (it.m||[]).forEach((grp,gi)=>{
     const key='m'+gi;
-    const g=grupoBox(grp.n,'Opcional');
+    const lim=limiteOpc(grp.n); modalLimites[key]=lim;
+    const g=grupoBox(grp.n, lim>0?`Opcional · elige ${lim===1?'1':'hasta '+lim}`:'Opcional');
     (grp.o||[]).forEach((op,oi)=>g.appendChild(fila('checkbox',key,oi,op.n,Number(op.p)||0,!!modalSel.m[key]?.has(oi),true)));
   });
 }
