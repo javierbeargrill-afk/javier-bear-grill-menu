@@ -1346,16 +1346,16 @@
 // ══════════════════════════════════════════
 //  CONFIG
 // ══════════════════════════════════════════
-const APP_VERSION = '2.5.0';
+const APP_VERSION = '2.5.1';
 const SUPABASE_FUNC_URL = 'https://uazonbacmpwuznugirru.supabase.co/functions/v1/loyverse-menu';
 const ADMIN_API_URL = 'https://uazonbacmpwuznugirru.supabase.co/functions/v1/admin-api';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVhem9uYmFjbXB3dXpudWdpcnJ1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI2NDYzNTAsImV4cCI6MjA4ODIyMjM1MH0.87QkFnCL1AfI3oUu8bR2NPuUD44n3BfUX1nA-Bb360I';
 const CACHE_REST_URL    = 'https://uazonbacmpwuznugirru.supabase.co/rest/v1/menu_cache?id=eq.1&select=data,updated_at';
 const ORDER_API_URL     = 'https://uazonbacmpwuznugirru.supabase.co/functions/v1/order-api';
-const CACHE_KEY         = 'jbg_menu_v8';
+const CACHE_KEY         = 'jbg_menu_v9';
 const CACHE_TTL         = 10 * 60 * 1000;
 const CONFIG_REST_URL   = 'https://uazonbacmpwuznugirru.supabase.co/rest/v1/jbg_config?select=key,value';
-const CONFIG_CACHE_KEY  = 'jbg_config_cache_v4';
+const CONFIG_CACHE_KEY  = 'jbg_config_cache_v5';
 const CONFIG_TTL        = 5 * 60 * 1000;
 
 const CAT_ORDER = [
@@ -1708,7 +1708,7 @@ async function cargarConfig() {
     }
   } catch(e) {}
   try {
-    const res = await fetch(CONFIG_REST_URL + '&apikey=' + SUPABASE_ANON_KEY);
+    const res = await fetch(CONFIG_REST_URL + '&apikey=' + SUPABASE_ANON_KEY, {cache:'no-store'});
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const rows = await res.json();
     const data = {};
