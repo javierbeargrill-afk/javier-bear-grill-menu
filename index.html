@@ -300,6 +300,16 @@
   .modal-qty-btn { width:44px; height:44px; border:none; background:none; color:var(--yellow); font-size:20px; cursor:pointer; font-weight:bold; }
   .modal-qty-btn.plus { background:var(--yellow); color:#000; border-radius:0 20px 20px 0; }
   .modal-qty-val { width:36px; text-align:center; font-weight:700; font-size:16px; }
+  .modal-opts:empty { display:none; }
+  .modal-opts { margin-bottom:18px; }
+  .opt-group { margin-bottom:14px; }
+  .opt-group-title { font-family:'Oswald'; font-size:16px; margin-bottom:8px; display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
+  .opt-group-title small { font-family:'Nunito'; font-size:11px; color:var(--muted); font-weight:600; }
+  .opt-row { display:flex; align-items:center; gap:10px; padding:11px 12px; border:1px solid var(--border); border-radius:12px; margin-bottom:6px; cursor:pointer; background:var(--surface2); font-size:14px; }
+  .opt-row.sel { border-color:var(--yellow); }
+  .opt-row input { accent-color:var(--yellow); width:18px; height:18px; flex-shrink:0; margin:0; }
+  .opt-row span.opt-name { flex:1; }
+  .opt-price { color:var(--yellow); font-weight:700; font-size:13px; white-space:nowrap; }
   .modal-add-btn { flex:1; padding:12px; background:var(--yellow); color:#000; border:none; border-radius:12px; font-family:'Oswald'; font-size:16px; font-weight:700; cursor:pointer; transition:opacity 0.2s; }
   .modal-add-btn:hover { opacity:0.85; }
   #footer { background: var(--choco); border-top: none; padding: 32px 20px 40px; text-align: center; margin-top: 20px; }
@@ -1266,6 +1276,7 @@
       <div class="modal-name"  id="modalName"></div>
       <div class="modal-price" id="modalPrice"></div>
       <div class="modal-desc"  id="modalDesc"></div>
+      <div class="modal-opts"  id="modalOpts"></div>
       <div class="modal-actions">
         <div class="modal-qty">
           <button class="modal-qty-btn"      onclick="modalDelta(-1)">−</button>
@@ -1335,13 +1346,13 @@
 // ══════════════════════════════════════════
 //  CONFIG
 // ══════════════════════════════════════════
-const APP_VERSION = '2.4.0';
+const APP_VERSION = '2.5.0';
 const SUPABASE_FUNC_URL = 'https://uazonbacmpwuznugirru.supabase.co/functions/v1/loyverse-menu';
 const ADMIN_API_URL = 'https://uazonbacmpwuznugirru.supabase.co/functions/v1/admin-api';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVhem9uYmFjbXB3dXpudWdpcnJ1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI2NDYzNTAsImV4cCI6MjA4ODIyMjM1MH0.87QkFnCL1AfI3oUu8bR2NPuUD44n3BfUX1nA-Bb360I';
 const CACHE_REST_URL    = 'https://uazonbacmpwuznugirru.supabase.co/rest/v1/menu_cache?id=eq.1&select=data,updated_at';
 const ORDER_API_URL     = 'https://uazonbacmpwuznugirru.supabase.co/functions/v1/order-api';
-const CACHE_KEY         = 'jbg_menu_v7';
+const CACHE_KEY         = 'jbg_menu_v8';
 const CACHE_TTL         = 10 * 60 * 1000;
 const CONFIG_REST_URL   = 'https://uazonbacmpwuznugirru.supabase.co/rest/v1/jbg_config?select=key,value';
 const CONFIG_CACHE_KEY  = 'jbg_config_cache_v4';
@@ -1939,7 +1950,96 @@ function qtyHTML(id, item) {
 function updateFromQty(btn, delta) {
   const controls=btn.closest('.qty-controls');
   if(!controls) return;
-  update(controls.dataset.id||'',controls.dataset.name||'',Number(controls.dataset.price)||0,delta);
+  const nombre=controls.dataset.name||'';
+  const it=itemPorNombre(nombre);
+  if (tieneOpciones(it)) {
+    if (delta>0) {
+      const card=controls.closest('.card');
+      if (card) abrirModalDesdeCard(card);
+      else abrirModal(it.n,Number(it.p)||0,it.img||null,it.d||null,'');
+    } else {
+      const lineas=Object.entries(carrito).filter(([,l])=>(l.base||l.name)===nombre);
+      if (lineas.length) { const [lid,l]=lineas[lineas.length-1]; fijarCantidadCarrito(lid,l.name,l.price,l.qty-1); }
+    }
+    return;
+  }
+  update(controls.dataset.id||'',nombre,Number(controls.dataset.price)||0,delta);
+}
+
+// ── Opcionales y variantes nativos de Loyverse ──
+function itemPorNombre(n) {
+  for (const cat of CATEGORIAS) for (const it of (cat.i||[])) if (it.n===n) return it;
+  return null;
+}
+function tieneOpciones(it) {
+  return !!it && ((Array.isArray(it.m)&&it.m.length>0) || (Array.isArray(it.v)&&it.v.length>1));
+}
+let modalOptsItem=null, modalSel={v:0,m:{}};
+function renderModalOpts() {
+  const box=document.getElementById('modalOpts');
+  box.replaceChildren();
+  const it=modalOptsItem;
+  if (!it) return;
+  const fila=(tipo,grupo,idx,nombre,precio,marcado,extra)=>{
+    const lab=document.createElement('label');
+    lab.className='opt-row'+(marcado?' sel':'');
+    const inp=document.createElement('input');
+    inp.type=tipo; inp.name=grupo; inp.checked=marcado;
+    inp.onchange=()=>{
+      if (tipo==='radio') { modalSel.v=idx; }
+      else {
+        const set=modalSel.m[grupo]||(modalSel.m[grupo]=new Set());
+        inp.checked?set.add(idx):set.delete(idx);
+      }
+      renderModalOpts(); recalcModal();
+    };
+    const nm=document.createElement('span'); nm.className='opt-name'; nm.textContent=nombre;
+    const pr=document.createElement('span'); pr.className='opt-price';
+    pr.textContent=extra?(precio>0?`+$${precio.toFixed(2)}`:'Gratis'):`$${precio.toFixed(2)}`;
+    lab.append(inp,nm,pr);
+    return lab;
+  };
+  const grupoBox=(titulo,nota)=>{
+    const g=document.createElement('div'); g.className='opt-group';
+    const t=document.createElement('div'); t.className='opt-group-title';
+    const tt=document.createElement('span'); tt.textContent=titulo;
+    const sm=document.createElement('small'); sm.textContent=nota;
+    t.append(tt,sm); g.appendChild(t); box.appendChild(g); return g;
+  };
+  if (Array.isArray(it.v)&&it.v.length>1) {
+    const g=grupoBox('Elige tu opción','Obligatorio');
+    it.v.forEach((va,i)=>g.appendChild(fila('radio','__v',i,va.n,Number(va.p)||0,modalSel.v===i,false)));
+  }
+  (it.m||[]).forEach((grp,gi)=>{
+    const key='m'+gi;
+    const g=grupoBox(grp.n,'Opcional');
+    (grp.o||[]).forEach((op,oi)=>g.appendChild(fila('checkbox',key,oi,op.n,Number(op.p)||0,!!modalSel.m[key]?.has(oi),true)));
+  });
+}
+function modalSeleccion() {
+  const it=modalOptsItem; const partes=[]; let unit=Number(it.p)||0;
+  if (Array.isArray(it.v)&&it.v.length>1) { const va=it.v[modalSel.v]||it.v[0]; unit=Number(va.p)||0; partes.push(va.n); }
+  (it.m||[]).forEach((grp,gi)=>{
+    const set=modalSel.m['m'+gi]; if(!set) return;
+    [...set].sort((a,b)=>a-b).forEach(oi=>{ const op=grp.o[oi]; if(op){ unit+=Number(op.p)||0; partes.push(op.n); } });
+  });
+  return {unit:Math.round(unit*100)/100, partes};
+}
+function recalcModal() {
+  const btn=document.querySelector('#productModal .modal-add-btn');
+  if (!modalOptsItem) { if(btn) btn.textContent='🛒 Agregar al pedido'; return; }
+  const {unit}=modalSeleccion();
+  document.getElementById('modalPrice').innerText=`$${unit.toFixed(2)}`;
+  if (btn) btn.textContent=`🛒 Agregar · $${(unit*Math.max(modalQty,1)).toFixed(2)}`;
+}
+function syncCardCounts() {
+  const tot={};
+  for (const l of Object.values(carrito)) if (l.base) tot[l.base]=(tot[l.base]||0)+l.qty;
+  document.querySelectorAll('.qty-controls').forEach(c=>{
+    const n=c.dataset.name||'';
+    if (!tieneOpciones(itemPorNombre(n))) return;
+    const el=c.querySelector('.qty-val'); if (el) el.innerText=tot[n]||0;
+  });
 }
 
 function initLazyImages() {
@@ -2027,9 +2127,11 @@ function fijarCantidadCarrito(id, name, price, qty) {
   if (qty <= 0) {
     delete carrito[id];
   } else {
+    const baseAnterior = carrito[id]?.base;
     carrito[id] = esCambio
       ? {name, price: cambioPapas.p, qty, friesUpgrade: 'addon'}
       : {name, price, qty};
+    if (baseAnterior) carrito[id].base = baseAnterior;
   }
   const el = document.getElementById('qty-'+id);
   if (el) el.innerText = carrito[id]?.qty || 0;
@@ -2082,6 +2184,7 @@ function cargarCarrito() {
 function actualizarResumen() {
   ajustarCambiosDePapas();
   guardarCarrito();
+  try { syncCardCounts(); } catch(e) {}
   const lista = document.getElementById('listaItems');
   let sub = 0, count = 0;
   lista.innerHTML = '';
@@ -2092,7 +2195,7 @@ function actualizarResumen() {
     const div = document.createElement('div');
     div.className = 'carrito-item';
     div.innerHTML = `
-      <span class="carrito-item-name" title="${i.name}">${i.name}</span>
+      <span class="carrito-item-name" title="${escapeHtml(i.name)}">${escapeHtml(i.name)}</span>
       <div class="carrito-qty-controls">
         <button class="carrito-qty-btn" onclick="cartUpdate('${id}',-1)">−</button>
         <div class="carrito-qty-val">${i.qty}</div>
@@ -2214,7 +2317,7 @@ function enviarPedido() {
   let m=`🔥 *PEDIDO %23${orden} — Javier Bear Grill* 🔥%0A`;
   m+=`🕐 ${dia}, ${hora}%0A%0A`;
   m+=`🍔 *Productos:*%0A`;
-  Object.values(carrito).forEach(i => { const lt=i.price*i.qty; sub+=lt; m+=`  • ${i.name} x${i.qty} = $${lt.toFixed(2)}%0A`; });
+  Object.values(carrito).forEach(i => { const lt=i.price*i.qty; sub+=lt; m+=`  • ${encodeURIComponent(i.name)} x${i.qty} = $${lt.toFixed(2)}%0A`; });
 
   const zonaData2 = getZonaActual();
   const esFueraDeZona2 = zonaData2 ? zonaData2.fuera : false;
@@ -2711,7 +2814,13 @@ function abrirModal(itemN,itemP,itemImg,itemD,catName) {
   document.getElementById('modalPrice').innerText=`$${itemP.toFixed(2)}`;
   document.getElementById('modalDesc').innerText=itemD||'';
   document.getElementById('modalDesc').style.display=itemD?'':'none';
+  const itOpt=itemPorNombre(itemN);
+  modalOptsItem=tieneOpciones(itOpt)?itOpt:null;
+  modalSel={v:0,m:{}};
+  if (modalOptsItem) modalQty=1;
+  renderModalOpts();
   document.getElementById('modalQtyVal').innerText=modalQty;
+  recalcModal();
   const wrap=document.getElementById('modalImgWrap');
   wrap.replaceChildren();
   const safeImg=itemImg?safeHttpUrl(itemImg):'';
@@ -2740,16 +2849,29 @@ function abrirModal(itemN,itemP,itemImg,itemD,catName) {
 
 function cerrarModal() {
   document.getElementById('productModal').classList.remove('visible');
-  document.body.style.overflow=''; modalItem=null;
+  document.body.style.overflow=''; modalItem=null; modalOptsItem=null;
 }
 
 function modalDelta(delta) {
-  modalQty=Math.max(0,modalQty+delta);
+  modalQty=Math.max(modalOptsItem?1:0,modalQty+delta);
   document.getElementById('modalQtyVal').innerText=modalQty;
+  recalcModal();
 }
 
 function modalAgregar() {
   if (!modalItem) return;
+  if (modalOptsItem) {
+    const {unit,partes}=modalSeleccion();
+    const base=modalOptsItem.n;
+    const nombre=partes.length?`${base} (${partes.join(', ')})`:base;
+    const id=encodeId(base)+'__'+encodeId(partes.join('|')||'base');
+    const qty=(carrito[id]?.qty||0)+Math.max(modalQty,1);
+    if (fijarCantidadCarrito(id,nombre,unit,qty)) {
+      if (carrito[id]) { carrito[id].base=base; guardarCarrito(); syncCardCounts(); }
+      cerrarModal();
+    }
+    return;
+  }
   if (fijarCantidadCarrito(encodeId(modalItem.n), modalItem.n, modalItem.p, modalQty)) cerrarModal();
 }
 

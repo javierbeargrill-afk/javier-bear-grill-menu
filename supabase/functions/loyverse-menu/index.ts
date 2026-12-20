@@ -422,6 +422,35 @@ serve(async (req) => {
       cursor = data.cursor || ""
     } while (cursor)
 
+    // 2️⃣b Modificadores (opcionales) de Loyverse
+    const modMap: Record<string, { n: string, o: { n: string, p: number }[] }> = {}
+    try {
+      let mCursor = ""
+      do {
+        const mUrl = new URL("https://api.loyverse.com/v1.0/modifiers")
+        mUrl.searchParams.set("limit", "250")
+        if (mCursor) mUrl.searchParams.set("cursor", mCursor)
+        const mRes = await fetch(mUrl.toString(), { headers: loyHeaders })
+        if (!mRes.ok) throw new Error(`Error modificadores: ${mRes.status}`)
+        const mData = await mRes.json()
+        for (const m of (mData.modifiers || [])) {
+          if (m.deleted_at) continue
+          const enTienda = !Array.isArray(m.stores) || !m.stores.length ||
+            m.stores.some((st: any) => (st.store_id ?? st) === STORE_ID)
+          if (!enTienda) continue
+          const o = (m.modifier_options || [])
+            .slice()
+            .sort((a: any, b: any) => (a.position ?? 0) - (b.position ?? 0))
+            .map((op: any) => ({ n: String(op.name || "").trim(), p: Number(op.price) || 0 }))
+            .filter((op: any) => op.n)
+          if (o.length) modMap[m.id] = { n: String(m.name || "").trim(), o }
+        }
+        mCursor = mData.cursor || ""
+      } while (mCursor)
+    } catch (e) {
+      console.log("Modificadores no disponibles:", (e as Error).message)
+    }
+
     // ── DEBUG TEMPORAL: ver todos los campos crudos de un combo ──────────────
     // Borrar este bloque cuando ya no se necesite
     if (debugItem) {
@@ -487,10 +516,28 @@ serve(async (req) => {
       if (esCambio) {
         desc = "Cambia las papas de tu combo por papas con cheddar y tocino. Suplemento por porción."
       }
+      // Opcionales y variantes nativos de Loyverse
+      const m = (Array.isArray(item.modifier_ids) ? item.modifier_ids : [])
+        .map((id: string) => modMap[id])
+        .filter(Boolean)
+      const v = (item.variants || [])
+        .filter((va: any) => !va.deleted_at)
+        .map((va: any) => {
+          const st = (va.stores || []).find((x: any) => x.store_id === STORE_ID) || va.stores?.[0]
+          if (st && st.available_for_sale === false) return null
+          const nom = [va.option1_value, va.option2_value, va.option3_value].filter(Boolean).join(" / ")
+          const pr = parseFloat(st?.price ?? va.default_price ?? "0")
+          return nom && pr > 0 ? { n: String(nom).trim(), p: pr } : null
+        })
+        .filter(Boolean)
       return {
         sku,
         cat: esCambio ? "Acompañantes" : catNombre,
-        item: { n: item.item_name.trim(), p: price, img: imgUrl, d: desc, friesUpgrade },
+        item: {
+          n: item.item_name.trim(), p: price, img: imgUrl, d: desc, friesUpgrade,
+          ...(m.length ? { m } : {}),
+          ...(v.length > 1 ? { v } : {}),
+        },
       }
     }
 
