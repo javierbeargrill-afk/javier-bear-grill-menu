@@ -114,11 +114,38 @@ Deno.serve(async (req: Request) => {
   const menu = Array.isArray(menuRows?.[0]?.data) ? menuRows[0].data : [];
   const zones = Array.isArray(zoneRows?.[0]?.value) ? zoneRows[0].value : [];
 
-  const productsByName = new Map<string, { price: number; friesUpgrade?: string }>();
+  const productsByName = new Map<string, { price: number; friesUpgrade?: string; combo?: boolean }>();
+  // Artículos de "Arma tu combo": solo válidos junto a una hamburguesa que los ofrece.
+  const comboByName = new Map<string, { price: number; t: string }>();
+  const modsByName = new Map<string, any[]>();
+  // "Hamburguesa Clásica (Pepinillos)": producto base + opcionales de Loyverse.
+  const withOptions = (name: string) => {
+    const mt = name.match(/^(.+) \(([^()]+)\)$/);
+    if (!mt) return undefined;
+    const base = productsByName.get(mt[1]);
+    if (!base) return undefined;
+    const opts = new Map<string, number>();
+    for (const g of (modsByName.get(mt[1]) || [])) for (const o of (g?.o || [])) {
+      if (typeof o?.n === "string") opts.set(o.n, Number(o.p) || 0);
+    }
+    let price = base.price;
+    for (const part of mt[2].split(", ")) {
+      if (!opts.has(part)) return undefined;
+      price += opts.get(part)!;
+    }
+    return { ...base, price: Number(price.toFixed(2)) };
+  };
   for (const cat of menu) {
     for (const item of (cat?.i || [])) {
       if (typeof item?.n === "string" && Number.isFinite(Number(item?.p))) {
-        productsByName.set(item.n, { price: Number(item.p), friesUpgrade: item.friesUpgrade });
+        const cx = Array.isArray(item.cx) ? item.cx : [];
+        productsByName.set(item.n, { price: Number(item.p), friesUpgrade: item.friesUpgrade, combo: cx.length > 0 });
+        modsByName.set(item.n, Array.isArray(item.m) ? item.m : []);
+        for (const x of cx) {
+          if (typeof x?.n === "string" && Number.isFinite(Number(x?.p)) && (x.t === "b" || x.t === "a")) {
+            comboByName.set(x.n, { price: Number(x.p), t: x.t });
+          }
+        }
       }
     }
   }
@@ -127,20 +154,34 @@ Deno.serve(async (req: Request) => {
   let subtotal = 0;
   let includedFries = 0;
   let friesUpgrades = 0;
+  let comboBases = 0;
+  const comboCount: Record<string, number> = { b: 0, a: 0 };
   for (const raw of body.items) {
     const name = cleanText(raw?.n, 120, true);
     const qty = Number(raw?.qty);
-    const product = name ? productsByName.get(name) : undefined;
-    if (!name || !product || !Number.isInteger(qty) || qty < 1 || qty > 20) {
+    if (!name || !Number.isInteger(qty) || qty < 1 || qty > 20) {
       return json(req, { error: "Invalid items" }, 400);
     }
-    const { price, friesUpgrade } = product;
+    const product = productsByName.get(name) ?? withOptions(name);
+    const comboItem = product ? undefined : comboByName.get(name);
+    if (!product && !comboItem) return json(req, { error: "Invalid items" }, 400);
+    if (comboItem) {
+      safeItems.push({ n: name, qty, p: comboItem.price });
+      subtotal += comboItem.price * qty;
+      comboCount[comboItem.t] += qty;
+      continue;
+    }
+    const { price, friesUpgrade, combo } = product!;
     safeItems.push({ n: name, qty, p: price });
     subtotal += price * qty;
+    if (combo) comboBases += qty;
     if (friesUpgrade === "included") includedFries += qty;
     if (friesUpgrade === "addon") friesUpgrades += qty;
   }
   if (friesUpgrades > includedFries) return json(req, { error: "Fries upgrade requires a combo with fries" }, 400);
+  if (comboCount.b > comboBases || comboCount.a > comboBases) {
+    return json(req, { error: "Combo items require a burger" }, 400);
+  }
 
   const zone = zones.find((z: any) => z?.activa !== false && String(z?.nombre || "") === zona);
   if (!zone) return json(req, { error: "Invalid delivery zone" }, 400);
@@ -166,3 +207,4 @@ Deno.serve(async (req: Request) => {
 
   return json(req, { ok: true, subtotal, delivery, total });
 });
+

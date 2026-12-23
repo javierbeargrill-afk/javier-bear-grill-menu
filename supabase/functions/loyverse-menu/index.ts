@@ -41,12 +41,15 @@ const CAT_ORDER = [
 
 const STORE_ID = "982e8d09-b15d-42fd-af07-c64abed4b073"
 const MENU_URL = "https://menujaviergrill.store/"
-const PAPAS_CHEDDAR_SKU = "10228"
-const CAMBIO_PAPAS_SKU = "10229"
-const COMBOS_CON_CAMBIO_PAPAS = new Set([
-  "10005", "10007", "10040", "10088", "10102", "10134", "10137",
-  "10164", "10185", "10203", "10204", "28", "CMB009-A", "JBG-OSITA-CMB-001",
-])
+// "Arma tu combo": artículos de combo de Loyverse que se ofrecen dentro del
+// modal de las hamburguesas. No se venden solos en la web; cada uno entra al
+// pedido como línea propia para que Loyverse descuente su inventario.
+const COMBO_CATS: Record<string, "b" | "a"> = {
+  "bebidas para combos": "b",
+  "acompañantes combos y picadas": "a",
+}
+const CATS_CON_COMBO = new Set(["hamburguesas"])
+const normCat = (s: string) => String(s || "").normalize("NFC").trim().toLowerCase()
 
 // ─── Caché de imagen ──────────────────────────────────────────────────────────
 
@@ -483,12 +486,26 @@ serve(async (req) => {
       const price = parseFloat(store.price ?? item.variants[0].default_price ?? "0")
       if (!price || isNaN(price)) return false
       if (!item.item_name?.trim()) return false
-      if (String(item.variants[0].sku) === CAMBIO_PAPAS_SKU) return price > 0
       const cat = (item.category_id && catMap[item.category_id])
         ? catMap[item.category_id]
         : (item.category_name?.trim() || "Sin categoría")
       return !EXCLUIR.includes(cat.toLowerCase())
     })
+
+    // 3️⃣b Artículos de combo (bebidas y acompañantes a precio de combo)
+    const comboExtras: { n: string, p: number, t: "b" | "a" }[] = []
+    for (const item of allItems) {
+      if (item.is_deleted || !item.variants?.length || !item.item_name?.trim()) continue
+      const cat = (item.category_id && catMap[item.category_id]) ? catMap[item.category_id] : ""
+      const t = COMBO_CATS[normCat(cat)]
+      if (!t) continue
+      const st = (item.variants[0].stores || []).find((x: any) => x.store_id === STORE_ID) || item.variants[0].stores?.[0]
+      if (!st?.available_for_sale) continue
+      const p = parseFloat(st.price ?? item.variants[0].default_price ?? "0")
+      if (!p || isNaN(p)) continue
+      comboExtras.push({ n: item.item_name.trim(), p, t })
+    }
+    comboExtras.sort((a, b) => a.t === b.t ? (a.p - b.p || a.n.localeCompare(b.n)) : (a.t === "b" ? -1 : 1))
 
     // 4️⃣ Procesar imágenes en lotes de 10
     const procesarItem = async (item: any) => {
@@ -511,11 +528,7 @@ serve(async (req) => {
         if (!desc) desc = null
       }
 
-      const esCambio = sku === CAMBIO_PAPAS_SKU
-      const friesUpgrade = esCambio ? "addon" : COMBOS_CON_CAMBIO_PAPAS.has(sku) ? "included" : undefined
-      if (esCambio) {
-        desc = "Cambia las papas de tu combo por papas con cheddar y tocino. Suplemento por porción."
-      }
+      const conCombo = CATS_CON_COMBO.has(normCat(catNombre)) && comboExtras.length > 0
       // Opcionales y variantes nativos de Loyverse
       const m = (Array.isArray(item.modifier_ids) ? item.modifier_ids : [])
         .map((id: string) => modMap[id])
@@ -532,11 +545,12 @@ serve(async (req) => {
         .filter(Boolean)
       return {
         sku,
-        cat: esCambio ? "Acompañantes" : catNombre,
+        cat: catNombre,
         item: {
-          n: item.item_name.trim(), p: price, img: imgUrl, d: desc, friesUpgrade,
+          n: item.item_name.trim(), p: price, img: imgUrl, d: desc,
           ...(m.length ? { m } : {}),
           ...(v.length > 1 ? { v } : {}),
+          ...(conCombo ? { cx: comboExtras } : {}),
         },
       }
     }
@@ -550,9 +564,7 @@ serve(async (req) => {
 
     // 5️⃣ Agrupar por categoría
     const grupos: Record<string, any[]> = {}
-    const fotoPapasCheddar = resultados.find(({ sku }) => sku === PAPAS_CHEDDAR_SKU)?.item.img
     for (const { cat, item } of resultados) {
-      if (item.friesUpgrade === "addon" && !item.img) item.img = fotoPapasCheddar ?? null
       if (!grupos[cat]) grupos[cat] = []
       grupos[cat].push(item)
     }
@@ -656,3 +668,4 @@ serve(async (req) => {
     )
   }
 })
+
