@@ -2,6 +2,10 @@
 
 Este registro conserva cambios comprobados. Documentar un resultado operativo no implica que todas las herramientas utilizadas estén incorporadas al repositorio.
 
+## 2026-12-23 — Extras dentro de la hamburguesa (v2.6.1)
+
+El modal de cada hamburguesa añade el grupo "Extras" con los artículos de la categoría Extras de Loyverse (Tocino extra, Queso americano extra, Cambio a pan 5"). Cada extra entra al pedido como línea propia con el mismo nombre que en Loyverse; uno de cada extra por hamburguesa desde el modal (más cantidad, desde la categoría Extras). `loyverse-menu` v45 incluye esos artículos en `cx` con tipo `e`. Sin cambios en `order-api`.
+
 ## 2026-12-23 — "Arma tu combo" con artículos de combo de Loyverse (v2.6.0)
 
 El modal de cada hamburguesa (categoría Hamburguesas) ofrece una bebida y un acompañante a precio de combo, tomados de las categorías de Loyverse "Bebidas para combos" y "Acompañantes combos y picadas". Cada artículo de combo entra al pedido como línea propia, para que Loyverse descuente su inventario, y no se puede pedir solo: como máximo una bebida y un acompañante de combo por hamburguesa (navegador y `order-api`). `loyverse-menu` deja de tratar REF 10229 como "cambio de papas" y publica la lista en el campo `cx` de cada hamburguesa. `order-api` acepta también productos con opcionales de Loyverse, como "Hamburguesa Clásica (Con pepinillos)". Funciones desplegadas en Supabase el 23-dic-2026 (loyverse-menu v44, order-api v4).
