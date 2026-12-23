@@ -1305,7 +1305,7 @@
 // ══════════════════════════════════════════
 //  CONFIG
 // ══════════════════════════════════════════
-const APP_VERSION = '2.6.0';
+const APP_VERSION = '2.6.1';
 const SUPABASE_FUNC_URL = 'https://uazonbacmpwuznugirru.supabase.co/functions/v1/loyverse-menu';
 const ADMIN_API_URL = 'https://uazonbacmpwuznugirru.supabase.co/functions/v1/admin-api';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVhem9uYmFjbXB3dXpudWdpcnJ1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI2NDYzNTAsImV4cCI6MjA4ODIyMjM1MH0.87QkFnCL1AfI3oUu8bR2NPuUD44n3BfUX1nA-Bb360I';
@@ -1946,20 +1946,21 @@ function cantidadBasesCombo(){
   }
   return total;
 }
-function cantidadCombo(t, excluirId){
+function cantidadCombo(t, excluirId, nombre){
   let total=0;
-  for (const [id,l] of Object.entries(carrito)) if (l.cx===t && id!==excluirId) total+=l.qty;
+  for (const [id,l] of Object.entries(carrito)) if (l.cx===t && id!==excluirId && (!nombre || l.name===nombre)) total+=l.qty;
   return total;
 }
 function ajustarCombos(){
   if (!CATEGORIAS.length) return;
   const limite=cantidadBasesCombo();
-  for (const t of ['b','a']) {
-    let usados=0;
+  for (const t of ['b','a','e']) {
+    const usados={};
     for (const [id,l] of Object.entries(carrito)) {
       if (l.cx!==t) continue;
-      const qty=Math.max(0,Math.min(l.qty,limite-usados));
-      usados+=qty;
+      const k=t==='e'?l.name:t;
+      const qty=Math.max(0,Math.min(l.qty,limite-(usados[k]||0)));
+      usados[k]=(usados[k]||0)+qty;
       if (qty>0) l.qty=qty; else delete carrito[id];
       const el=document.getElementById('qty-'+id); if (el) el.innerText=qty;
     }
@@ -2034,6 +2035,22 @@ function renderModalOpts() {
       g.appendChild(lab);
     });
   });
+  const extras=cxDelItem(it,'e');
+  if (extras.length) {
+    const g=grupoBox('➕ Extras','Opcional');
+    extras.forEach(x=>{
+      const marcado=!!modalSel.ex?.has(x.n);
+      const lab=document.createElement('label');
+      lab.className='opt-row'+(marcado?' sel':'');
+      const inp=document.createElement('input');
+      inp.type='checkbox'; inp.name='cx_e'; inp.checked=marcado;
+      inp.onchange=()=>{ const set=modalSel.ex||(modalSel.ex=new Set()); if(inp.checked) set.add(x.n); else set.delete(x.n); renderModalOpts(); recalcModal(); };
+      const nm=document.createElement('span'); nm.className='opt-name'; nm.textContent=x.n;
+      const pr=document.createElement('span'); pr.className='opt-price'; pr.textContent=`+$${(Number(x.p)||0).toFixed(2)}`;
+      lab.append(inp,nm,pr);
+      g.appendChild(lab);
+    });
+  }
 }
 function modalCombo(){
   const it=modalOptsItem; const sel=[];
@@ -2042,6 +2059,7 @@ function modalCombo(){
     const x=cxDelItem(it,t).find(y=>y.n===n);
     if (x) sel.push({n:x.n,p:Number(x.p)||0,t});
   });
+  cxDelItem(it,'e').forEach(x=>{ if (modalSel.ex?.has(x.n)) sel.push({n:x.n,p:Number(x.p)||0,t:'e'}); });
   return sel;
 }
 function modalSeleccion() {
@@ -2151,9 +2169,11 @@ function cantidadPapasDeCombo() {
 function fijarCantidadCarrito(id, name, price, qty) {
   const cxTipo = carrito[id]?.cx;
   if (cxTipo) {
-    if (qty > (carrito[id]?.qty || 0) && cantidadCombo(cxTipo, id) + qty > cantidadBasesCombo()) {
+    if (qty > (carrito[id]?.qty || 0) && cantidadCombo(cxTipo, id, cxTipo === 'e' ? carrito[id].name : undefined) + qty > cantidadBasesCombo()) {
       alert(cxTipo === 'b'
         ? 'Las bebidas a precio de combo van con una hamburguesa: una por hamburguesa.'
+        : cxTipo === 'e'
+        ? 'Cada extra va con una hamburguesa: uno de cada extra por hamburguesa. Si quieres más, agrégalo desde la categoría Extras.'
         : 'Los acompañantes a precio de combo van con una hamburguesa: uno por hamburguesa.');
       return false;
     }
@@ -2862,7 +2882,7 @@ function abrirModal(itemN,itemP,itemImg,itemD,catName) {
   document.getElementById('modalDesc').style.display=itemD?'':'none';
   const itOpt=itemPorNombre(itemN);
   modalOptsItem=tieneOpciones(itOpt)?itOpt:null;
-  modalSel={v:0,m:{},cx:{}};
+  modalSel={v:0,m:{},cx:{},ex:new Set()};
   if (modalOptsItem) modalQty=1;
   renderModalOpts();
   document.getElementById('modalQtyVal').innerText=modalQty;

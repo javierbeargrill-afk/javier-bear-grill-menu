@@ -44,10 +44,12 @@ const MENU_URL = "https://menujaviergrill.store/"
 // "Arma tu combo": artículos de combo de Loyverse que se ofrecen dentro del
 // modal de las hamburguesas. No se venden solos en la web; cada uno entra al
 // pedido como línea propia para que Loyverse descuente su inventario.
-const COMBO_CATS: Record<string, "b" | "a"> = {
+const COMBO_CATS: Record<string, "b" | "a" | "e"> = {
   "bebidas para combos": "b",
   "acompañantes combos y picadas": "a",
+  "extras": "e",
 }
+const CX_ORDEN: Record<string, number> = { b: 0, a: 1, e: 2 }
 const CATS_CON_COMBO = new Set(["hamburguesas"])
 const normCat = (s: string) => String(s || "").normalize("NFC").trim().toLowerCase()
 
@@ -493,7 +495,7 @@ serve(async (req) => {
     })
 
     // 3️⃣b Artículos de combo (bebidas y acompañantes a precio de combo)
-    const comboExtras: { n: string, p: number, t: "b" | "a" }[] = []
+    const comboExtras: { n: string, p: number, t: "b" | "a" | "e" }[] = []
     for (const item of allItems) {
       if (item.is_deleted || !item.variants?.length || !item.item_name?.trim()) continue
       const cat = (item.category_id && catMap[item.category_id]) ? catMap[item.category_id] : ""
@@ -505,7 +507,7 @@ serve(async (req) => {
       if (!p || isNaN(p)) continue
       comboExtras.push({ n: item.item_name.trim(), p, t })
     }
-    comboExtras.sort((a, b) => a.t === b.t ? (a.p - b.p || a.n.localeCompare(b.n)) : (a.t === "b" ? -1 : 1))
+    comboExtras.sort((a, b) => a.t === b.t ? (a.p - b.p || a.n.localeCompare(b.n)) : CX_ORDEN[a.t] - CX_ORDEN[b.t])
 
     // 4️⃣ Procesar imágenes en lotes de 10
     const procesarItem = async (item: any) => {
