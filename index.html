@@ -1305,7 +1305,7 @@
 // ══════════════════════════════════════════
 //  CONFIG
 // ══════════════════════════════════════════
-const APP_VERSION = '2.5.6';
+const APP_VERSION = '2.6.0';
 const SUPABASE_FUNC_URL = 'https://uazonbacmpwuznugirru.supabase.co/functions/v1/loyverse-menu';
 const ADMIN_API_URL = 'https://uazonbacmpwuznugirru.supabase.co/functions/v1/admin-api';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVhem9uYmFjbXB3dXpudWdpcnJ1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI2NDYzNTAsImV4cCI6MjA4ODIyMjM1MH0.87QkFnCL1AfI3oUu8bR2NPuUD44n3BfUX1nA-Bb360I';
@@ -1931,9 +1931,41 @@ function itemPorNombre(n) {
   return null;
 }
 function tieneOpciones(it) {
-  return !!it && ((Array.isArray(it.m)&&it.m.length>0) || (Array.isArray(it.v)&&it.v.length>1));
+  return !!it && ((Array.isArray(it.m)&&it.m.length>0) || (Array.isArray(it.v)&&it.v.length>1) || (Array.isArray(it.cx)&&it.cx.length>0));
 }
-let modalOptsItem=null, modalSel={v:0,m:{}};
+// ── Arma tu combo: bebidas y acompañantes de combo (artículos propios de Loyverse) ──
+const CX_TIPOS = [['b','🥤 Arma tu combo · Bebida'],['a','🍟 Arma tu combo · Acompañante']];
+function cxEtiqueta(n){ return String(n||'').replace(/\s+combo$/i,'').trim(); }
+function cxDelItem(it,t){ return (Array.isArray(it?.cx)?it.cx:[]).filter(x=>x&&x.t===t&&typeof x.n==='string'); }
+function cantidadBasesCombo(){
+  let total=0;
+  for (const l of Object.values(carrito)) {
+    if (l.cx) continue;
+    const it=itemPorNombre(l.base||l.name);
+    if (it && Array.isArray(it.cx) && it.cx.length) total+=l.qty;
+  }
+  return total;
+}
+function cantidadCombo(t, excluirId){
+  let total=0;
+  for (const [id,l] of Object.entries(carrito)) if (l.cx===t && id!==excluirId) total+=l.qty;
+  return total;
+}
+function ajustarCombos(){
+  if (!CATEGORIAS.length) return;
+  const limite=cantidadBasesCombo();
+  for (const t of ['b','a']) {
+    let usados=0;
+    for (const [id,l] of Object.entries(carrito)) {
+      if (l.cx!==t) continue;
+      const qty=Math.max(0,Math.min(l.qty,limite-usados));
+      usados+=qty;
+      if (qty>0) l.qty=qty; else delete carrito[id];
+      const el=document.getElementById('qty-'+id); if (el) el.innerText=qty;
+    }
+  }
+}
+let modalOptsItem=null, modalSel={v:0,m:{},cx:{}};
 // Máximo de opciones por grupo (Loyverse no tiene reglas min/max). 0 = sin límite.
 const LIMITES_OPC = { 'arma tu combo':1, 'agrega tu bebida':1, 'agranda tu burger':1 };
 const modalLimites = {};
@@ -1985,6 +2017,32 @@ function renderModalOpts() {
     const g=grupoBox(grp.n, lim>0?`Opcional · elige ${lim===1?'1':'hasta '+lim}`:'Opcional');
     (grp.o||[]).forEach((op,oi)=>g.appendChild(fila('checkbox',key,oi,op.n,Number(op.p)||0,!!modalSel.m[key]?.has(oi),true)));
   });
+  CX_TIPOS.forEach(([t,titulo])=>{
+    const lista=cxDelItem(it,t);
+    if (!lista.length) return;
+    const g=grupoBox(titulo,'Opcional · elige 1');
+    lista.forEach(x=>{
+      const marcado=modalSel.cx[t]===x.n;
+      const lab=document.createElement('label');
+      lab.className='opt-row'+(marcado?' sel':'');
+      const inp=document.createElement('input');
+      inp.type='checkbox'; inp.name='cx_'+t; inp.checked=marcado;
+      inp.onchange=()=>{ modalSel.cx[t]=inp.checked?x.n:null; renderModalOpts(); recalcModal(); };
+      const nm=document.createElement('span'); nm.className='opt-name'; nm.textContent=cxEtiqueta(x.n);
+      const pr=document.createElement('span'); pr.className='opt-price'; pr.textContent=`+$${(Number(x.p)||0).toFixed(2)}`;
+      lab.append(inp,nm,pr);
+      g.appendChild(lab);
+    });
+  });
+}
+function modalCombo(){
+  const it=modalOptsItem; const sel=[];
+  CX_TIPOS.forEach(([t])=>{
+    const n=modalSel.cx?.[t]; if(!n) return;
+    const x=cxDelItem(it,t).find(y=>y.n===n);
+    if (x) sel.push({n:x.n,p:Number(x.p)||0,t});
+  });
+  return sel;
 }
 function modalSeleccion() {
   const it=modalOptsItem; const partes=[]; let unit=Number(it.p)||0;
@@ -1999,12 +2057,14 @@ function recalcModal() {
   const btn=document.querySelector('#productModal .modal-add-btn');
   if (!modalOptsItem) { if(btn) btn.textContent='🛒 Agregar al pedido'; return; }
   const {unit}=modalSeleccion();
-  document.getElementById('modalPrice').innerText=`$${unit.toFixed(2)}`;
-  if (btn) btn.textContent=`🛒 Agregar · $${(unit*Math.max(modalQty,1)).toFixed(2)}`;
+  const extra=modalCombo().reduce((s,x)=>s+x.p,0);
+  const conCombo=Math.round((unit+extra)*100)/100;
+  document.getElementById('modalPrice').innerText=`$${conCombo.toFixed(2)}`;
+  if (btn) btn.textContent=`🛒 Agregar · $${(conCombo*Math.max(modalQty,1)).toFixed(2)}`;
 }
 function syncCardCounts() {
   const tot={};
-  for (const l of Object.values(carrito)) if (l.base) tot[l.base]=(tot[l.base]||0)+l.qty;
+  for (const l of Object.values(carrito)) if (l.base && !l.cx) tot[l.base]=(tot[l.base]||0)+l.qty;
   document.querySelectorAll('.qty-controls').forEach(c=>{
     const n=c.dataset.name||'';
     if (!tieneOpciones(itemPorNombre(n))) return;
@@ -2089,6 +2149,21 @@ function cantidadPapasDeCombo() {
 }
 
 function fijarCantidadCarrito(id, name, price, qty) {
+  const cxTipo = carrito[id]?.cx;
+  if (cxTipo) {
+    if (qty > (carrito[id]?.qty || 0) && cantidadCombo(cxTipo, id) + qty > cantidadBasesCombo()) {
+      alert(cxTipo === 'b'
+        ? 'Las bebidas a precio de combo van con una hamburguesa: una por hamburguesa.'
+        : 'Los acompañantes a precio de combo van con una hamburguesa: uno por hamburguesa.');
+      return false;
+    }
+    if (qty <= 0) delete carrito[id];
+    else carrito[id] = { ...carrito[id], qty };
+    const elc = document.getElementById('qty-'+id);
+    if (elc) elc.innerText = carrito[id]?.qty || 0;
+    actualizarResumen();
+    return true;
+  }
   const esCambio = name === cambioPapas?.n || carrito[id]?.friesUpgrade === 'addon';
   if (esCambio && qty > 0 && (name !== cambioPapas?.n || qty > cantidadPapasDeCombo())) {
     alert('Puedes agregar un cambio por cada combo con papas en tu carrito.');
@@ -2153,6 +2228,7 @@ function cargarCarrito() {
 
 function actualizarResumen() {
   ajustarCambiosDePapas();
+  ajustarCombos();
   guardarCarrito();
   try { syncCardCounts(); } catch(e) {}
   const lista = document.getElementById('listaItems');
@@ -2786,7 +2862,7 @@ function abrirModal(itemN,itemP,itemImg,itemD,catName) {
   document.getElementById('modalDesc').style.display=itemD?'':'none';
   const itOpt=itemPorNombre(itemN);
   modalOptsItem=tieneOpciones(itOpt)?itOpt:null;
-  modalSel={v:0,m:{}};
+  modalSel={v:0,m:{},cx:{}};
   if (modalOptsItem) modalQty=1;
   renderModalOpts();
   document.getElementById('modalQtyVal').innerText=modalQty;
@@ -2836,8 +2912,17 @@ function modalAgregar() {
     const nombre=partes.length?`${base} (${partes.join(', ')})`:base;
     const id=encodeId(base)+'__'+encodeId(partes.join('|')||'base');
     const qty=(carrito[id]?.qty||0)+Math.max(modalQty,1);
+    const combo=modalCombo();
+    const cant=Math.max(modalQty,1);
     if (fijarCantidadCarrito(id,nombre,unit,qty)) {
-      if (carrito[id]) { carrito[id].base=base; guardarCarrito(); syncCardCounts(); }
+      if (carrito[id]) { carrito[id].base=base; }
+      // Cada artículo de combo va como línea propia (Loyverse descuenta su inventario).
+      combo.forEach(x=>{
+        const cid='cx__'+encodeId(x.n);
+        const prev=carrito[cid]?.qty||0;
+        carrito[cid]={name:x.n, price:x.p, qty:prev+cant, cx:x.t};
+      });
+      actualizarResumen();
       cerrarModal();
     }
     return;

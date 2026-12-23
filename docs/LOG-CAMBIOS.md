@@ -2,6 +2,10 @@
 
 Este registro conserva cambios comprobados. Documentar un resultado operativo no implica que todas las herramientas utilizadas estén incorporadas al repositorio.
 
+## 2026-12-23 — "Arma tu combo" con artículos de combo de Loyverse (v2.6.0)
+
+El modal de cada hamburguesa (categoría Hamburguesas) ofrece una bebida y un acompañante a precio de combo, tomados de las categorías de Loyverse "Bebidas para combos" y "Acompañantes combos y picadas". Cada artículo de combo entra al pedido como línea propia, para que Loyverse descuente su inventario, y no se puede pedir solo: como máximo una bebida y un acompañante de combo por hamburguesa (navegador y `order-api`). `loyverse-menu` deja de tratar REF 10229 como "cambio de papas" y publica la lista en el campo `cx` de cada hamburguesa. `order-api` acepta también productos con opcionales de Loyverse, como "Hamburguesa Clásica (Con pepinillos)". Funciones desplegadas en Supabase el 23-dic-2026 (loyverse-menu v44, order-api v4).
+
 ## 2026-10-24 — Primer bloque de SEO local
 
 Preparadas mejoras de título/descripción local, delivery y retiro coordinado, texto visible de servicio y menú JSON-LD completo desde el HTML inicial. La generación diaria actualiza también el schema y la fecha real de cambio del sitemap. Productos, precios, recetas y pedidos conservados. Seguridad, sintaxis JavaScript y 18 pruebas locales aprobadas. Search Console requiere acceso del propietario; no se han leído métricas ni enviado sitemaps. Estado de publicación y verificaciones posteriores: consultar PR y Bitácora. Detalle en [auditoría SEO](SEO-2026-10-24.md).
