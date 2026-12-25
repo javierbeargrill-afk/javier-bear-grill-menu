@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1a0800">
+<meta name="robots" content="noindex, nofollow">
+<title>Inventario JBG</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#1a0800;--card:#2a1408;--line:#4a2a16;--ink:#fff4ea;--mute:#d9bfa8;--or:#FF8732;--ok:#3ddc84;--warn:#ffd24a;--bad:#ff6b5b}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:120px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Nunito,system-ui,sans-serif;overflow-x:clip;padding-bottom:110px}
+h1,h2{font-family:Oswald,Impact,sans-serif;font-weight:600;letter-spacing:.3px;margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--or);outline-offset:2px}
+header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:12px 16px 8px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+h1{font-size:26px;line-height:1.05}h1 span{color:var(--or)}
+.cnt{font-weight:800;font-size:15px;white-space:nowrap}
+.bar{height:8px;background:var(--line);border-radius:8px;margin:8px 0 10px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--or);transition:width .3s}
+nav{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
+nav::-webkit-scrollbar{display:none}
+nav a{flex:none;text-decoration:none;color:var(--ink);background:var(--card);border:1px solid var(--line);padding:7px 12px;border-radius:20px;font-size:14px;font-weight:700}
+nav a.done{border-color:var(--ok);color:var(--ok)}
+main{max-width:640px;margin:0 auto;padding:12px 14px}
+.intro{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:14px}
+.intro p{margin:0 0 10px;color:var(--mute)}
+label.big{display:block;font-weight:800;margin-bottom:6px}
+input[type=text],input[inputmode],select,textarea{width:100%;background:#120500;border:1.5px solid var(--line);border-radius:10px;padding:11px 12px;font-size:16px;min-height:46px}
+select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--or) 50%),linear-gradient(135deg,var(--or) 50%,transparent 50%);background-position:calc(100% - 18px) 20px,calc(100% - 12px) 20px;background-size:6px 6px;background-repeat:no-repeat;padding-right:32px}
+section h2{font-size:21px;color:var(--or);margin:22px 0 10px}
+.it{background:var(--card);border:1.5px solid var(--line);border-radius:14px;padding:12px;margin-bottom:12px}
+.it.ok{border-color:var(--ok)}
+.it.alert{border-color:var(--warn)}
+.ih{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.nm{font-weight:800;font-size:17px;line-height:1.25}
+.un{flex:none;font-size:13px;font-weight:700;background:#120500;border:1px solid var(--line);border-radius:8px;padding:3px 8px;color:var(--mute)}
+.nota{font-size:13px;color:var(--mute);margin:4px 0 0}
+.rows{margin-top:10px;display:grid;gap:8px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) 96px 44px;gap:8px;align-items:center}
+.row input{text-align:center;font-weight:800}
+.x{height:46px;border-radius:10px;background:transparent;border:1.5px solid var(--line);color:var(--mute);font-size:20px}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.btn{min-height:44px;border-radius:10px;border:1.5px solid var(--line);background:transparent;padding:8px 12px;font-weight:700;font-size:14px}
+.btn.zero.on{background:var(--ok);border-color:var(--ok);color:#0b2a17}
+.tot{margin-top:10px;font-weight:800;font-size:15px}
+.tot b{color:var(--or);font-size:18px}
+.tot.w{color:var(--warn)}
+.foot{position:fixed;left:0;right:0;bottom:0;background:linear-gradient(transparent,var(--bg) 30%);padding:24px 14px 14px;z-index:6}
+.send{display:block;width:100%;max-width:640px;margin:0 auto;min-height:56px;border:0;border-radius:14px;background:var(--or);color:#1a0800;font:600 20px Oswald,sans-serif;letter-spacing:.4px}
+.send:disabled{background:#5a3a24;color:#cdb29a}
+.msg{padding:14px;border-radius:12px;margin:12px 0;font-weight:700}
+.msg.err{background:#3a0f0a;border:1px solid var(--bad)}
+.msg.okm{background:#0c2e1b;border:1px solid var(--ok)}
+.dlg{position:fixed;inset:0;background:rgba(0,0,0,.7);display:none;align-items:flex-end;justify-content:center;z-index:9;padding:14px}
+.dlg.on{display:flex}
+.dlg .box{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;max-width:560px;width:100%;max-height:85vh;overflow:auto}
+.dlg h2{font-size:24px;margin-bottom:8px}
+.dlg ul{padding-left:18px;margin:8px 0 14px;color:var(--mute)}
+.dlg .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.done-screen{text-align:center;padding:40px 10px}
+.done-screen h2{font-size:34px;color:var(--ok);margin-bottom:10px}
+.loading{padding:40px 0;text-align:center;color:var(--mute)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <div class="top"><h1>Inventario <span>JBG</span></h1><div class="cnt" id="cnt">0 de 0</div></div>
+  <div class="bar"><i id="bar"></i></div>
+  <nav id="nav"></nav>
+</header>
+<main id="main">
+  <div class="loading" id="loading">Cargando la lista de ingredientes…</div>
+</main>
+<div class="foot" id="foot" hidden><button class="send" id="send" disabled>Enviar conteo</button></div>
+<div class="dlg" id="dlg"><div class="box" id="dlgbox"></div></div>
+
+<script>
+{
+const API = "https://uazonbacmpwuznugirru.supabase.co/functions/v1/jbg-inventario";
+const KEY = new URLSearchParams(location.search).get("k") || "";
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const num = (v) => { const t = String(v ?? "").trim().replace(",", "."); if (t === "") return null; const n = Number(t); return isFinite(n) && n >= 0 ? n : NaN; };
+const fmt = (n, u) => (u === "kg" ? (Math.round(n * 1000) / 1000).toLocaleString("es-PA", { maximumFractionDigits: 3 }) + " kg" : (Math.round(n * 100) / 100).toLocaleString("es-PA", { maximumFractionDigits: 2 }) + (n === 1 ? " unidad" : " unidades"));
+const hoy = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+const DKEY = "jbg_inv_borrador_v1";
+
+let insumos = [];
+// estado: { nombre, nota, items: { sku: { rows:[{p:index, q:"texto"}], zero:bool } } }
+let st = { nombre: "", nota: "", fecha: hoy(), items: {} };
+
+function load() {
+  try { const d = JSON.parse(localStorage.getItem(DKEY) || "null"); if (d && d.fecha === hoy()) st = d; else if (d && d.nombre) st.nombre = d.nombre; } catch (e) {}
+}
+function save() { try { localStorage.setItem(DKEY, JSON.stringify(st)); } catch (e) {} }
+
+function itemState(sku) {
+  if (!st.items[sku]) st.items[sku] = { rows: [{ p: 0, q: "" }], zero: false };
+  return st.items[sku];
+}
+function total(it) {
+  const s = itemState(it.sku);
+  if (s.zero) return { ok: true, v: 0 };
+  let v = 0, any = false, bad = false;
+  for (const r of s.rows) {
+    const n = num(r.q);
+    if (n === null) continue;
+    if (isNaN(n)) { bad = true; continue; }
+    any = true; v += n * (it.presentaciones[r.p]?.contenido ?? 0);
+  }
+  return { ok: any && !bad, v, bad };
+}
+
+function render() {
+  const groups = [...new Set(insumos.map((i) => i.grupo))];
+  $("#nav").innerHTML = groups.map((g, i) => `<a href="#g${i}" data-g="${i}">${esc(g)}</a>`).join("");
+  $("#main").innerHTML = `
+    <div class="intro">
+      <p>Cuenta todo lo que hay en el local. En cada ingrediente escoge <b>cómo viene</b> (bolsa, paquete, kilos sueltos…) y pon <b>cuántos hay</b>. La página hace la cuenta sola. Si no hay nada, toca <b>No hay</b>.</p>
+      <label class="big" for="nombre">Tu nombre</label>
+      <input type="text" id="nombre" autocomplete="name" placeholder="Quién está contando" value="${esc(st.nombre)}">
+    </div>
+    ${groups.map((g, gi) => `<section id="g${gi}"><h2>${esc(g)}</h2>${insumos.filter((i) => i.grupo === g).map(card).join("")}</section>`).join("")}
+    <div class="intro" style="margin-top:20px">
+      <label class="big" for="nota">Algo que Javier deba saber (opcional)</label>
+      <textarea id="nota" rows="3" placeholder="Ej.: la carne de la nevera 2 está descongelada">${esc(st.nota)}</textarea>
+    </div>`;
+  $("#foot").hidden = false;
+  insumos.forEach(refresh);
+  progress();
+}
+
+function card(it) {
+  const s = itemState(it.sku);
+  return `<div class="it" id="c_${esc(it.sku)}" data-sku="${esc(it.sku)}">
+    <div class="ih"><div class="nm">${esc(it.nombre)}</div><div class="un">en ${esc(it.unidad_label)}</div></div>
+    ${it.nota ? `<p class="nota">${esc(it.nota)}</p>` : ""}
+    <div class="rows">${s.rows.map((r, ri) => rowHtml(it, r, ri)).join("")}</div>
+    <div class="acts">
+      <button class="btn add" type="button">+ Otra forma</button>
+      <button class="btn zero ${s.zero ? "on" : ""}" type="button" aria-pressed="${s.zero}">No hay (0)</button>
+    </div>
+    <div class="tot" id="t_${esc(it.sku)}"></div>
+  </div>`;
+}
+function rowHtml(it, r, ri) {
+  const s = itemState(it.sku);
+  return `<div class="row" data-ri="${ri}">
+    <select aria-label="Cómo viene ${esc(it.nombre)}" ${s.zero ? "disabled" : ""}>${it.presentaciones.map((p, pi) => `<option value="${pi}" ${pi === r.p ? "selected" : ""}>${esc(p.nombre)}</option>`).join("")}</select>
+    <input inputmode="decimal" aria-label="Cantidad ${esc(it.nombre)}" placeholder="0" value="${esc(r.q)}" ${s.zero ? "disabled" : ""}>
+    <button class="x" type="button" aria-label="Quitar" ${s.rows.length < 2 ? "style=\"visibility:hidden\"" : ""}>×</button>
+  </div>`;
+}
+
+function refresh(it) {
+  const el = document.getElementById("c_" + it.sku), t = document.getElementById("t_" + it.sku);
+  if (!el) return;
+  const r = total(it);
+  const s = itemState(it.sku);
+  const high = r.ok && it.max_razonable != null && r.v > Number(it.max_razonable);
+  el.classList.toggle("ok", r.ok && !high);
+  el.classList.toggle("alert", high || r.bad);
+  t.className = "tot" + (high || r.bad ? " w" : "");
+  if (r.bad) t.textContent = "Revisa el número: solo dígitos, con punto o coma.";
+  else if (s.zero) t.innerHTML = "Total: <b>0</b> (no hay)";
+  else if (r.ok) t.innerHTML = "Total: <b>" + esc(fmt(r.v, it.unidad)) + "</b>" + (high ? " · ¿Seguro? Es mucho" : "");
+  else t.textContent = "Falta contar";
+}
+function progress() {
+  const n = insumos.filter((i) => total(i).ok).length;
+  $("#cnt").textContent = n + " de " + insumos.length;
+  $("#bar").style.width = (insumos.length ? (100 * n) / insumos.length : 0) + "%";
+  const groups = [...new Set(insumos.map((i) => i.grupo))];
+  document.querySelectorAll("#nav a").forEach((a) => {
+    const g = groups[+a.dataset.g];
+    a.classList.toggle("done", insumos.filter((i) => i.grupo === g).every((i) => total(i).ok));
+  });
+  const name = (st.nombre || "").trim();
+  const faltan = insumos.length - n;
+  $("#send").disabled = false;
+  $("#send").textContent = faltan ? `Faltan ${faltan} · ir al siguiente` : (name ? "Enviar conteo" : "Escribe tu nombre arriba");
+}
+
+function bySku(sku) { return insumos.find((i) => i.sku === sku); }
+
+document.addEventListener("input", (e) => {
+  const el = e.target;
+  if (el.id === "nombre") { st.nombre = el.value; save(); progress(); return; }
+  if (el.id === "nota") { st.nota = el.value; save(); return; }
+  const c = el.closest(".it"); if (!c) return;
+  const it = bySku(c.dataset.sku), s = itemState(it.sku);
+  const ri = +el.closest(".row").dataset.ri;
+  if (el.tagName === "SELECT") s.rows[ri].p = +el.value; else s.rows[ri].q = el.value;
+  save(); refresh(it); progress();
+});
+document.addEventListener("change", (e) => { if (e.target.tagName === "SELECT") e.target.dispatchEvent(new Event("input", { bubbles: true })); });
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  const c = b.closest(".it");
+  if (c) {
+    const it = bySku(c.dataset.sku), s = itemState(it.sku);
+    if (b.classList.contains("add")) { s.zero = false; s.rows.push({ p: Math.min(1, it.presentaciones.length - 1), q: "" }); }
+    else if (b.classList.contains("zero")) { s.zero = !s.zero; }
+    else if (b.classList.contains("x")) { s.rows.splice(+b.closest(".row").dataset.ri, 1); }
+    else return;
+    save();
+    const tmp = document.createElement("div"); tmp.innerHTML = card(it); c.replaceWith(tmp.firstElementChild);
+    refresh(it); progress();
+    if (b.classList.contains("add")) { const ins = document.querySelectorAll("#c_" + CSS.escape(it.sku) + " .row input"); ins[ins.length - 1]?.focus(); }
+    return;
+  }
+  if (b.id === "send") return onSend();
+  if (b.dataset.act === "cancel") return closeDlg();
+  if (b.dataset.act === "confirm") return doSend();
+  if (b.dataset.act === "nuevo") { st = { nombre: st.nombre, nota: "", fecha: hoy(), items: {} }; save(); closeDlg(); render(); scrollTo(0, 0); }
+});
+
+function onSend() {
+  const missing = insumos.find((i) => !total(i).ok);
+  if (missing) { const el = document.getElementById("c_" + missing.sku); el.scrollIntoView({ behavior: "smooth", block: "center" }); el.querySelector("input:not([disabled])")?.focus({ preventScroll: true }); return; }
+  if (!(st.nombre || "").trim()) { const n = $("#nombre"); n.scrollIntoView({ behavior: "smooth", block: "center" }); n.focus({ preventScroll: true }); return; }
+  const altos = insumos.filter((i) => i.max_razonable != null && total(i).v > Number(i.max_razonable));
+  openDlg(`<h2>¿Enviar el conteo?</h2>
+    <p>Contó: <b>${esc(st.nombre)}</b> · ${insumos.length} ingredientes.</p>
+    ${altos.length ? `<p style="color:var(--warn);font-weight:700">Revisa, se ven muy altos:</p><ul>${altos.map((i) => `<li>${esc(i.nombre)}: ${esc(fmt(total(i).v, i.unidad))}</li>`).join("")}</ul>` : ""}
+    <p style="color:var(--mute)">Después de enviarlo, Javier lo revisa antes de que cuente.</p>
+    <div class="two"><button class="btn" data-act="cancel" type="button">Volver</button><button class="send" data-act="confirm" type="button">Enviar</button></div>`);
+}
+async function doSend() {
+  const box = $("#dlgbox");
+  box.innerHTML = `<h2>Enviando…</h2><p style="color:var(--mute)">No cierres la página.</p>`;
+  const lineas = insumos.map((it) => {
+    const s = itemState(it.sku), r = total(it);
+    return { sku: it.sku, cantidad: Math.round(r.v * 1000) / 1000, detalle: s.zero ? [{ presentacion: "No hay", cantidad: 0, contenido: 0 }] : s.rows.filter((x) => num(x.q) !== null).map((x) => ({ presentacion: it.presentaciones[x.p]?.nombre, cantidad: num(x.q), contenido: it.presentaciones[x.p]?.contenido })) };
+  });
+  try {
+    const res = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ k: KEY, contado_por: st.nombre.trim(), nota: st.nota, lineas }) });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok || !j.ok) throw new Error(j.error || "No se pudo enviar.");
+    try { localStorage.removeItem(DKEY); } catch (e) {}
+    const f = new Date(j.creado);
+    box.innerHTML = `<div class="done-screen"><h2>¡Enviado!</h2><p>Conteo #${esc(j.id)} guardado el ${esc(f.toLocaleDateString("es-PA"))} a las ${esc(f.toLocaleTimeString("es-PA", { hour: "2-digit", minute: "2-digit" }))}.</p><p style="color:var(--mute)">Gracias, ${esc(st.nombre)}. Ya le llegó a Javier.</p><button class="btn" data-act="nuevo" type="button">Empezar otro conteo</button></div>`;
+  } catch (e) {
+    box.innerHTML = `<h2>No se envió</h2><div class="msg err">${esc(e.message)}</div><p style="color:var(--mute)">Lo que contaste sigue guardado en este teléfono. Revisa la señal e intenta otra vez.</p><div class="two"><button class="btn" data-act="cancel" type="button">Volver</button><button class="send" data-act="confirm" type="button">Reintentar</button></div>`;
+  }
+}
+function openDlg(h) { $("#dlgbox").innerHTML = h; $("#dlg").classList.add("on"); }
+function closeDlg() { $("#dlg").classList.remove("on"); }
+
+async function start() {
+  if (!KEY) { $("#main").innerHTML = `<div class="msg err">Este enlace está incompleto. Pídele a Javier el enlace de inventario.</div>`; return; }
+  load();
+  const timer = setTimeout(() => { $("#loading") && ($("#loading").textContent = "Está tardando… revisa la señal."); }, 10000);
+  try {
+    const res = await fetch(API + "?k=" + encodeURIComponent(KEY));
+    const j = await res.json();
+    clearTimeout(timer);
+    if (!res.ok) throw new Error(j.error || "No se pudo cargar.");
+    insumos = j.insumos || [];
+    render();
+  } catch (e) {
+    clearTimeout(timer);
+    $("#main").innerHTML = `<div class="msg err">${esc(e.message || "No se pudo cargar la lista.")}</div><button class="btn" type="button" onclick="location.reload()">Intentar de nuevo</button>`;
+  }
+}
+start();
+}
+</script>
+</body>
+</html>
