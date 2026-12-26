@@ -2,6 +2,12 @@
 
 Este registro conserva cambios comprobados. Documentar un resultado operativo no implica que todas las herramientas utilizadas estén incorporadas al repositorio.
 
+## 2026-12-26 — Control de apertura y cierre (v2.6.2)
+
+En Panel Admin → General se puede elegir Abrir ahora, Cerrar ahora o Volver al horario automático. Sin selección manual se conserva el horario habitual; la selección permanece hasta volver a automático. Usa la misma configuración autenticada `jbg_config.horarios` con el campo opcional `modo_atencion` (auto/abierto/cerrado), sin alterar los horarios semanales ni desplegar funciones nuevas. El menú visible comprueba el horario al cargar, al recuperar el foco y cada 15 segundos mientras está visible. El cierre bloquea el botón de pedido y la validación de envío en el navegador; se conserva el flujo existente de WhatsApp y order-api.
+
+Pruebas: `node --test tests/horarios.test.cjs` (7 casos aprobados localmente); sintaxis JavaScript comprobada. El modo automático es compatible con configuraciones anteriores sin el campo. No se cambia la apertura excepcional de hoy ni la tarea de restauración de las 23:00.
+
 ## 2026-12-23 — Extras dentro de la hamburguesa (v2.6.1)
 
 El modal de cada hamburguesa añade el grupo "Extras" con los artículos de la categoría Extras de Loyverse (Tocino extra, Queso americano extra, Cambio a pan 5"). Cada extra entra al pedido como línea propia con el mismo nombre que en Loyverse; uno de cada extra por hamburguesa desde el modal (más cantidad, desde la categoría Extras). `loyverse-menu` v45 incluye esos artículos en `cx` con tipo `e`. Sin cambios en `order-api`.
