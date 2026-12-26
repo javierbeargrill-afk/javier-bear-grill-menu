@@ -1168,6 +1168,15 @@
           <div class="stat-card"><div class="stat-num" id="statPedidosHoy">—</div><div class="stat-lbl">Pedidos hoy</div></div>
           <div class="stat-card"><div class="stat-num" id="statVentasHoy">$—</div><div class="stat-lbl">Ventas hoy</div></div>
         </div>
+        <section style="background:var(--surface2);border:1px solid var(--border);border-radius:12px;padding:12px;margin-bottom:16px;">
+          <p style="font-weight:700;margin-bottom:5px;">Estado del negocio</p>
+          <p id="estadoAtencionAdmin" role="status" style="font-size:13px;color:var(--muted);margin-bottom:10px;">Consultando horario...</p>
+          <button class="admin-btn success" id="modoAbiertoBtn" aria-pressed="false" onclick="guardarModoAtencion('abierto')">🟢 Abrir ahora</button>
+          <button class="admin-btn danger" id="modoCerradoBtn" aria-pressed="false" onclick="guardarModoAtencion('cerrado')">🔴 Cerrar ahora</button>
+          <button class="admin-btn secondary" id="modoAutoBtn" aria-pressed="false" onclick="guardarModoAtencion('auto')">🕐 Volver al horario automático</button>
+          <p style="font-size:11px;color:var(--muted);line-height:1.4;">El control manual permanece activo hasta volver al horario automático. No modifica los horarios semanales.</p>
+          <p class="admin-msg" id="modoAtencionMsg" role="status"></p>
+        </section>
         <button class="admin-btn primary"   onclick="sincronizarAdmin()">🔄 Sincronizar menú con Loyverse</button>
         <button class="admin-btn secondary" id="testModeBtn" onclick="toggleTestMode()">🧪 Modo prueba: OFF</button>
         <button class="admin-btn danger"    onclick="limpiarCache()">🗑️ Limpiar caché local</button>
@@ -1203,9 +1212,9 @@
         <p class="admin-msg" id="pedidosMsg"></p>
       </div>
       <div id="tab-horarios" class="admin-panel">
-        <p style="font-size:12px;color:var(--muted);margin-bottom:12px;line-height:1.5;">Modifica los horarios de atención. Se aplican en tiempo real.</p>
+        <p style="font-size:12px;color:var(--muted);margin-bottom:12px;line-height:1.5;">Modifica los horarios habituales de atención. Si activaste el control manual en General, se mantiene hasta volver al horario automático.</p>
         <div id="horariosEditor"></div>
-        <button class="admin-btn primary" onclick="guardarHorarios()" style="margin-top:6px;">💾 Guardar horarios</button>
+        <button class="admin-btn primary" id="guardarHorarioBtn" onclick="guardarHorarios()" style="margin-top:6px;">💾 Guardar horarios</button>
         <p class="admin-msg" id="horariosMsg"></p>
       </div>
       <div id="tab-productos" class="admin-panel">
@@ -1356,7 +1365,7 @@
 // ══════════════════════════════════════════
 //  CONFIG
 // ══════════════════════════════════════════
-const APP_VERSION = '2.6.1';
+const APP_VERSION = '2.6.2';
 const SUPABASE_FUNC_URL = 'https://uazonbacmpwuznugirru.supabase.co/functions/v1/loyverse-menu';
 const ADMIN_API_URL = 'https://uazonbacmpwuznugirru.supabase.co/functions/v1/admin-api';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVhem9uYmFjbXB3dXpudWdpcnJ1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI2NDYzNTAsImV4cCI6MjA4ODIyMjM1MH0.87QkFnCL1AfI3oUu8bR2NPuUD44n3BfUX1nA-Bb360I';
@@ -1365,7 +1374,8 @@ const ORDER_API_URL     = 'https://uazonbacmpwuznugirru.supabase.co/functions/v1
 const CACHE_KEY = 'jbg_menu_v13';
 const CACHE_TTL         = 10 * 60 * 1000;
 const CONFIG_REST_URL   = 'https://uazonbacmpwuznugirru.supabase.co/rest/v1/jbg_config?select=key,value';
-const CONFIG_CACHE_KEY  = 'jbg_config_cache_v5';
+const CONFIG_CACHE_KEY  = 'jbg_config_cache_v6';
+const HORARIOS_REFRESH_MS = 15000;
 const CONFIG_TTL        = 5 * 60 * 1000;
 
 const CAT_ORDER = [
@@ -1426,7 +1436,7 @@ const HORARIOS_DEFAULT = {
 let HORARIOS=JSON.parse(JSON.stringify(HORARIOS_DEFAULT));
 try {
   const h=JSON.parse(localStorage.getItem('jbg_horarios'));
-  if (h && Object.keys(h).length===7) HORARIOS={...HORARIOS,...h};
+  if (h && [0,1,2,3,4,5,6].every(d=>h[d]?.o && h[d]?.c)) HORARIOS={...HORARIOS,...h};
 } catch(e) {}
 try { productosOcultos = JSON.parse(localStorage.getItem('jbg_ocultos') || '[]'); } catch(e) {}
 
@@ -1614,14 +1624,39 @@ function getPanamaDate() {
 }
 function minutosDelDia(date) { return date.getHours() * 60 + date.getMinutes(); }
 
+function modoAtencion(horarios=HORARIOS) {
+  const modo=horarios?.modo_atencion;
+  return modo==='abierto' || modo==='cerrado' ? modo : 'auto';
+}
+function estadoAtencion(horarios, panama) {
+  const modo=modoAtencion(horarios);
+  if(modo==='abierto') return true;
+  if(modo==='cerrado') return false;
+  const hoy=horarios[panama.getDay()];
+  if(!hoy) return false;
+  const min=minutosDelDia(panama);
+  return min>=hoy.o[0]*60+hoy.o[1] && min<hoy.c[0]*60+hoy.c[1];
+}
+function renderEstadoAtencionAdmin() {
+  const el=document.getElementById('estadoAtencionAdmin');
+  if(!el) return;
+  const modo=modoAtencion(), abierto=estadoAtencion(HORARIOS,getPanamaDate());
+  el.innerText=(modo==='auto'?'Automático':modo==='abierto'?'Manual: apertura':'Manual: cierre')+' · '+(abierto?'Abierto':'Cerrado');
+  [['abierto','modoAbiertoBtn'],['cerrado','modoCerradoBtn'],['auto','modoAutoBtn']].forEach(([m,id])=>{
+    const btn=document.getElementById(id);
+    if(btn){btn.setAttribute('aria-pressed',String(m===modo));btn.disabled=guardandoAtencion||m===modo;}
+  });
+  const save=document.getElementById('guardarHorarioBtn');
+  if(save) save.disabled=guardandoAtencion;
+}
 function checkSchedule() {
   const panama  = getPanamaDate();
   const dia     = panama.getDay();
   const minNow  = minutosDelDia(panama);
   const hoy     = HORARIOS[dia];
   const minOpen  = hoy ? hoy.o[0]*60 + hoy.o[1] : null;
-  const minClose = hoy ? hoy.c[0]*60 + hoy.c[1] : null;
-  const isOpen   = testMode || (hoy && minNow >= minOpen && minNow < minClose);
+  const modo=modoAtencion();
+  const isOpen   = (modo==='auto' && testMode) || estadoAtencion(HORARIOS,panama);
 
   document.getElementById('scheduleBar').className = isOpen ? 'open-bar' : 'closed-bar';
   document.getElementById('btnEnviar').disabled = !isOpen;
@@ -1633,8 +1668,13 @@ function checkSchedule() {
   const diasNombre = ['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
   const horaFmt = (h,m) => `${h===0||h===12?12:h>12?h-12:h}:${String(m).padStart(2,'0')}${h<12?'am':'pm'}`;
 
-  if (isOpen) {
-    textEl.innerText = `🟢 ¡Estamos atendiendo! Hasta las ${hoy.c[0]===24?'12:00mn':horaFmt(hoy.c[0],hoy.c[1])}`;
+  renderEstadoAtencionAdmin();
+  if (modo!=='auto') {
+    stopCountdown();
+    textEl.innerText=isOpen?'🟢 ¡Estamos atendiendo!':'🔴 Cerrado temporalmente';
+    nextEl.innerText=isOpen?'Atención especial':'Cierre temporal';
+  } else if (isOpen) {
+    textEl.innerText = hoy ? `🟢 ¡Estamos atendiendo! Hasta las ${hoy.c[0]===24?'12:00mn':horaFmt(hoy.c[0],hoy.c[1])}` : '🟢 ¡Estamos atendiendo!';
     nextEl.innerHTML = ''; stopCountdown();
   } else if (hoy && minNow < minOpen) {
     const now = new Date();
@@ -1709,6 +1749,79 @@ async function adminRequest(action,payload={}) {
 // ══════════════════════════════════════════
 //  CONFIG GLOBAL DESDE SUPABASE
 // ══════════════════════════════════════════
+let guardandoAtencion=false;
+let versionHorario=0;
+let consultaHorario=null;
+let horarioVerificadoEn=0;
+function validarHorarios(h) {
+  return h && [0,1,2,3,4,5,6].every(d=>{
+    const dia=h[d];
+    return dia && typeof dia.nombre==='string' && [dia.o,dia.c].every(a=>Array.isArray(a)&&a.length===2&&a.every(Number.isInteger)&&a[0]>=0&&a[0]<=24&&a[1]>=0&&a[1]<60);
+  });
+}
+function aplicarHorarios(h) {
+  if(!validarHorarios(h)) return false;
+  HORARIOS=h;
+  try {localStorage.setItem('jbg_horarios',JSON.stringify(h));}catch(e){}
+  actualizarFooterHorarios();
+  checkSchedule();
+  return true;
+}
+async function leerHorariosRemotos() {
+  const res=await fetch(CONFIG_REST_URL+'&key=eq.horarios&apikey='+SUPABASE_ANON_KEY,{cache:'no-store'});
+  if(!res.ok) throw new Error('No se pudo consultar el horario');
+  const rows=await res.json(), h=rows.find(r=>r.key==='horarios')?.value;
+  if(!validarHorarios(h)) throw new Error('Horario recibido no válido');
+  return h;
+}
+function refrescarHorario() {
+  if(guardandoAtencion) return Promise.resolve(false);
+  if(consultaHorario) return consultaHorario;
+  const version=versionHorario;
+  consultaHorario=(async()=>{
+    try {
+      const h=await leerHorariosRemotos();
+      if(!guardandoAtencion && version===versionHorario) {
+        horarioVerificadoEn=Date.now();
+        aplicarHorarios(h);
+        return true;
+      }
+      return false;
+    }catch(e){return false;}
+    finally{consultaHorario=null;}
+  })();
+  return consultaHorario;
+}
+async function actualizarConfiguracionHorario(mutacion, msgId) {
+  if(guardandoAtencion) return;
+  guardandoAtencion=true;versionHorario++;
+  renderEstadoAtencionAdmin();
+  setAdminMsg(msgId,'⏳ Guardando...');
+  try {
+    const actual=await leerHorariosRemotos();
+    const nuevo=mutacion(structuredClone(actual));
+    await guardarConfigEnSupabase('horarios',nuevo);
+    const confirmado=await leerHorariosRemotos();
+    horarioVerificadoEn=Date.now();
+    aplicarHorarios(confirmado);
+    if(JSON.stringify(confirmado)!==JSON.stringify(nuevo)){
+      // JSONB reordena las claves; verificar los valores relevantes, no el orden.
+      const dias=[0,1,2,3,4,5,6];
+      if(modoAtencion(confirmado)!==modoAtencion(nuevo)||dias.some(d=>JSON.stringify([confirmado[d].o,confirmado[d].c])!==JSON.stringify([nuevo[d].o,nuevo[d].c]))) throw new Error('La configuración cambió durante el guardado; revisa el estado');
+    }
+    setAdminMsg(msgId,'✓ Guardado y verificado','ok');
+  }catch(e){
+    setAdminMsg(msgId,'❌ '+e.message,'error');
+  }finally {
+    guardandoAtencion=false;
+    renderEstadoAtencionAdmin();
+    refrescarHorario();
+  }
+}
+function guardarModoAtencion(modo) {
+  if(!['auto','abierto','cerrado'].includes(modo)) return;
+  return actualizarConfiguracionHorario(h=>{h.modo_atencion=modo;return h;},'modoAtencionMsg');
+}
 async function cargarConfig() {
   try {
     const raw = localStorage.getItem(CONFIG_CACHE_KEY);
@@ -1729,7 +1842,7 @@ async function cargarConfig() {
 }
 
 function aplicarConfig(data) {
-  if (data.horarios)          { HORARIOS = data.horarios; actualizarFooterHorarios(); checkSchedule(); }
+  if (data.horarios && !horarioVerificadoEn) { aplicarHorarios(data.horarios); }
   if (data.banner)            { bannerConfig = data.banner; bannerColorBg = data.banner.bg; bannerColorTxt = data.banner.color; aplicarBannerGuardado(); }
   if (data.zonas)             { zonasConfig = data.zonas; localStorage.setItem('jbg_zonas', JSON.stringify(zonasConfig)); renderZonaSelect(); }
   if (data.productos_ocultos) { productosOcultos = data.productos_ocultos; }
@@ -2414,6 +2527,14 @@ function calcularCambio() {
 }
 
 function enviarPedido() {
+  if(!estadoAtencion(HORARIOS,getPanamaDate()) && !(testMode && modoAtencion()==='auto')) {
+    checkSchedule();
+    return alert('El negocio está cerrado. Intenta cuando esté abierto.');
+  }
+  if(!(testMode && modoAtencion()==='auto') && Date.now()-horarioVerificadoEn>HORARIOS_REFRESH_MS*3) {
+    refrescarHorario();
+    return alert('Estamos comprobando el horario actual. Intenta nuevamente en unos segundos.');
+  }
   const nom=document.getElementById('nombre').value.trim();
   const zona=document.getElementById('zona').value;
   const notas=document.getElementById('notas').value.trim();
@@ -2531,7 +2652,7 @@ function switchTab(tabId, btn) {
   if (tabId==='tab-banner')    cargarBannerEnForm();
   if (tabId==='tab-promos')    cargarPromosEnForm();
   if (tabId==='tab-zonas')     renderZonasAdmin();
-  if (tabId==='tab-general')   cargarStatsGenerales();
+  if (tabId==='tab-general')   { renderEstadoAtencionAdmin(); refrescarHorario(); cargarStatsGenerales(); }
 }
 
 async function abrirAdmin(){
@@ -2543,7 +2664,7 @@ async function abrirAdmin(){
       await adminRequest('session');
       document.getElementById('adminLoginSection').style.display='none';
       document.getElementById('adminControls').style.display='';
-      cargarStatsGenerales();return;
+      renderEstadoAtencionAdmin();refrescarHorario();cargarStatsGenerales();return;
     }catch(e){}
   }
   document.getElementById('adminLoginSection').style.display='';
@@ -2563,7 +2684,7 @@ async function loginAdmin(){
     document.getElementById('adminPass').value='';
     document.getElementById('adminLoginSection').style.display='none';
     document.getElementById('adminControls').style.display='';
-    setAdminMsg('adminLoginMsg','');cargarStatsGenerales();
+    setAdminMsg('adminLoginMsg','');renderEstadoAtencionAdmin();refrescarHorario();cargarStatsGenerales();
   }catch(e){
     setAdminMsg('adminLoginMsg','❌ '+e.message,'error');
     document.getElementById('adminPass').value='';
@@ -2732,19 +2853,18 @@ function renderHorariosEditor() {
 }
 
 function guardarHorarios() {
-  try {
-    [1,2,3,4,5,6,0].forEach(d=>{
-      const abre=document.getElementById(`hor-abre-${d}`).value.split(':');
-      const cierra=document.getElementById(`hor-cierra-${d}`).value.split(':');
-      const cia=parseInt(cierra[0]), cim=parseInt(cierra[1]);
-      HORARIOS[d].o=[parseInt(abre[0]),parseInt(abre[1])];
-      HORARIOS[d].c=(cia===0&&cim===0)?[24,0]:[cia,cim];
-    });
-    localStorage.setItem('jbg_horarios',JSON.stringify(HORARIOS));
-    guardarConfigEnSupabase('horarios', HORARIOS);
-    checkSchedule(); actualizarFooterHorarios();
-    setAdminMsg('horariosMsg','✓ Horarios guardados y aplicados','ok');
-  } catch(e) { setAdminMsg('horariosMsg','❌ Error al guardar','error'); }
+  const cambios={};
+  for(const d of [1,2,3,4,5,6,0]){
+    const abre=document.getElementById(`hor-abre-${d}`).value;
+    const cierra=document.getElementById(`hor-cierra-${d}`).value;
+    if(!/^\d{2}:\d{2}$/.test(abre)||!/^\d{2}:\d{2}$/.test(cierra)) return setAdminMsg('horariosMsg','❌ Completa todas las horas','error');
+    const o=abre.split(':').map(Number), c=cierra.split(':').map(Number);
+    cambios[d]={o,c:c[0]===0&&c[1]===0?[24,0]:c};
+  }
+  return actualizarConfiguracionHorario(h=>{
+    for(const d of [1,2,3,4,5,6,0]) Object.assign(h[d],cambios[d]);
+    return h;
+  },'horariosMsg');
 }
 
 function actualizarFooterHorarios(){
@@ -2753,7 +2873,9 @@ function actualizarFooterHorarios(){
   const fmt=d=>{const h=HORARIOS[d];return `${horaFmt(h.o[0],h.o[1])} – ${h.c[0]===24?'12:00am':horaFmt(h.c[0],h.c[1])}`;};
   const dias=[1,2,3,4,5,6,0],nombres={1:'Lunes',2:'Martes',3:'Miércoles',4:'Jueves',5:'Viernes',6:'Sábado',0:'Domingo'},grupos=[];
   dias.forEach(d=>{const firma=JSON.stringify([HORARIOS[d].o,HORARIOS[d].c]),u=grupos[grupos.length-1];if(u&&u.firma===firma)u.dias.push(d);else grupos.push({firma,dias:[d],horario:fmt(d)});});
-  cont.innerHTML=grupos.map(g=>{
+  const modo=modoAtencion();
+  const aviso=modo==='auto'?'':`<p class="footer-hours" style="font-weight:700;">${modo==='abierto'?'Atención especial: abierto ahora':'Cerrado temporalmente'}</p>`;
+  cont.innerHTML=aviso+grupos.map(g=>{
     let e;if(g.dias.length===5&&g.dias[0]===1&&g.dias[4]===5)e='Lunes a viernes';
     else if(g.dias.length===2&&g.dias[0]===6&&g.dias[1]===0)e='Sábado y domingo';
     else if(g.dias.length>1)e=`${nombres[g.dias[0]]} a ${nombres[g.dias[g.dias.length-1]]}`;else e=nombres[g.dias[0]];
@@ -3010,9 +3132,13 @@ cargarCarrito();
 cargarConfig().then(() => {
   renderZonaSelect();
   cargarMenu();
+  refrescarHorario();
 });
 checkSchedule();
 setInterval(checkSchedule, 60000);
+setInterval(()=>{if(!document.hidden) refrescarHorario();},HORARIOS_REFRESH_MS);
+window.addEventListener('focus',refrescarHorario);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden) refrescarHorario();});
 aplicarBannerGuardado();
 actualizarFooterHorarios();
 actualizarResumen();
