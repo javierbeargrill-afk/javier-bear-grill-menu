@@ -66,6 +66,14 @@ section h2{font-size:21px;color:var(--or);margin:22px 0 10px}
 .done-screen{text-align:center;padding:40px 10px}
 .done-screen h2{font-size:34px;color:var(--ok);margin-bottom:10px}
 .loading{padding:40px 0;text-align:center;color:var(--mute)}
+table.cmp{width:100%;border-collapse:collapse;text-align:left;font-size:15px;margin:8px 0 14px}
+.cmp th{position:sticky;top:0;background:var(--card);font-size:13px;color:var(--mute);padding:8px 4px;border-bottom:1px solid var(--line)}
+.cmp td{padding:9px 4px;border-bottom:1px solid var(--line);vertical-align:top}
+.cmp td:first-child{font-weight:700;line-height:1.25}
+.cmp small{display:block;font-weight:600;color:var(--mute)}
+.cmp .n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.cmp .falta{color:var(--bad);font-weight:800}.cmp .sobra{color:var(--warn);font-weight:800}.cmp .bien{color:var(--ok);font-weight:800}
+.cmp tr.g td{color:var(--or);font-family:Oswald,sans-serif;font-size:17px;padding-top:16px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -85,6 +93,7 @@ section h2{font-size:21px;color:var(--or);margin:22px 0 10px}
 {
 const API = "https://uazonbacmpwuznugirru.supabase.co/functions/v1/jbg-inventario";
 const KEY = new URLSearchParams(location.search).get("k") || "";
+const VER = new URLSearchParams(location.search).get("ver") === "1"; // pantalla de Javier: debería / hay
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const num = (v) => { const t = String(v ?? "").trim().replace(",", "."); if (t === "") return null; const n = Number(t); return isFinite(n) && n >= 0 ? n : NaN; };
@@ -246,10 +255,36 @@ async function doSend() {
     if (!res.ok || !j.ok) throw new Error(j.error || "No se pudo enviar.");
     try { localStorage.removeItem(DKEY); } catch (e) {}
     const f = new Date(j.creado);
-    box.innerHTML = `<div class="done-screen"><h2>¡Enviado!</h2><p>Conteo #${esc(j.id)} guardado el ${esc(f.toLocaleDateString("es-PA"))} a las ${esc(f.toLocaleTimeString("es-PA", { hour: "2-digit", minute: "2-digit" }))}.</p><p style="color:var(--mute)">Gracias, ${esc(st.nombre)}. Ya le llegó a Javier.</p><button class="btn" data-act="nuevo" type="button">Empezar otro conteo</button></div>`;
+    box.innerHTML = `<div class="done-screen"><h2>¡Enviado!</h2><p>Conteo #${esc(j.id)} guardado el ${esc(f.toLocaleDateString("es-PA"))} a las ${esc(f.toLocaleTimeString("es-PA", { hour: "2-digit", minute: "2-digit" }))}.</p><p style="color:var(--mute)">Gracias, ${esc(st.nombre)}. Ya le llegó a Javier.</p></div>${j.comparacion && j.comparacion.lineas.some((l) => l.debia !== null) ? `<h2>Debería / hay</h2>${ventas(j.comparacion)}${tabla(filasDe(j.comparacion))}` : ""}<div style="text-align:center"><button class="btn" data-act="nuevo" type="button">Empezar otro conteo</button></div>`;
   } catch (e) {
     box.innerHTML = `<h2>No se envió</h2><div class="msg err">${esc(e.message)}</div><p style="color:var(--mute)">Lo que contaste sigue guardado en este teléfono. Revisa la señal e intenta otra vez.</p><div class="two"><button class="btn" data-act="cancel" type="button">Volver</button><button class="send" data-act="confirm" type="button">Reintentar</button></div>`;
   }
+}
+const n2 = (v) => (Math.round(v * 100) / 100).toLocaleString("es-PA", { maximumFractionDigits: 2 });
+const dia = (f) => (/^\d{4}-\d{2}-\d{2}$/.test(f || "") ? f.slice(8, 10) + "/" + f.slice(5, 7) : "sin dato");
+const ventas = (o) => (o && o.ventas_peya ? `<p class="nota">Con ventas de PedidosYa hasta el ${dia(o.ventas_peya)} y directas hasta el ${dia(o.ventas_directo)}. Si falta un día por cargar, parecerá que falta producto.</p>` : "");
+function dif(it, debia, hay) {
+  if (debia === null || debia === undefined || hay === null || hay === undefined) return `<td class="n">–</td>`;
+  const d = Math.round((hay - debia) * 1000) / 1000, tol = Math.max(it.unidad === "kg" ? 0.05 : 0.5, Math.abs(debia) * 0.02);
+  const c = Math.abs(d) <= tol ? "bien" : d < 0 ? "falta" : "sobra";
+  return `<td class="n ${c}">${d > 0 ? "+" : ""}${esc(n2(d))}<small>${c === "bien" ? "cuadra" : c}</small></td>`;
+}
+function tabla(filas, solo) { // filas: [{it, debia, hay}]
+  const celda = (v) => `<td class="n">${v === null || v === undefined ? "–" : esc(n2(v))}</td>`;
+  const grupos = [...new Set(filas.map((f) => f.it.grupo))];
+  return `<table class="cmp"><thead><tr><th>Insumo</th><th class="n">Debería</th>${solo ? "" : `<th class="n">Hay</th><th class="n">Diferencia</th>`}</tr></thead><tbody>${grupos.map((g) => `<tr class="g"><td colspan="${solo ? 2 : 4}">${esc(g)}</td></tr>` + filas.filter((f) => f.it.grupo === g).map((f) => `<tr><td>${esc(f.it.nombre)}<small>${esc(f.it.unidad_label)}</small></td>${celda(f.debia)}${solo ? "" : celda(f.hay) + dif(f.it, f.debia, f.hay)}</tr>`).join("")).join("")}</tbody></table>`;
+}
+function filasDe(c) {
+  const m = Object.fromEntries((c?.lineas || []).map((l) => [l.sku, l]));
+  return insumos.filter((i) => m[i.sku]).map((it) => ({ it, debia: m[it.sku].debia, hay: m[it.sku].hay }));
+}
+function renderVer(j) {
+  const t = j.teorico, c = j.comparacion, conDebia = c && c.lineas.some((l) => l.debia !== null);
+  const f = c ? new Date(c.creado).toLocaleDateString("es-PA", { day: "2-digit", month: "2-digit" }) : "";
+  $("#nav").innerHTML = ""; $("#cnt").textContent = ""; document.querySelector(".bar").hidden = true;
+  const comp = conDebia ? `<section><h2>Conteo del ${esc(f)}</h2><p class="nota">Contó ${esc(c.contado_por)}. El guion quiere decir que falta un conteo anterior claro para comparar.</p>${ventas(c)}${tabla(filasDe(c))}</section>` : "";
+  const hoyT = t ? `<section><h2>Debería haber ahora</h2>${ventas(t)}${tabla(insumos.map((it) => ({ it, debia: t.datos[it.sku] ?? null, hay: null })), true)}</section>` : `<div class="msg err">Todavía no hay datos del inventario teórico.</div>`;
+  $("#main").innerHTML = comp + hoyT;
 }
 function openDlg(h) { $("#dlgbox").innerHTML = h; $("#dlg").classList.add("on"); }
 function closeDlg() { $("#dlg").classList.remove("on"); }
@@ -259,12 +294,12 @@ async function start() {
   load();
   const timer = setTimeout(() => { $("#loading") && ($("#loading").textContent = "Está tardando… revisa la señal."); }, 10000);
   try {
-    const res = await fetch(API + "?k=" + encodeURIComponent(KEY));
+    const res = await fetch(API + "?k=" + encodeURIComponent(KEY) + (VER ? "&ver=1" : ""));
     const j = await res.json();
     clearTimeout(timer);
     if (!res.ok) throw new Error(j.error || "No se pudo cargar.");
     insumos = j.insumos || [];
-    render();
+    if (VER) renderVer(j); else render();
   } catch (e) {
     clearTimeout(timer);
     $("#main").innerHTML = `<div class="msg err">${esc(e.message || "No se pudo cargar la lista.")}</div><button class="btn" type="button" onclick="location.reload()">Intentar de nuevo</button>`;

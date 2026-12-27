@@ -85,3 +85,8 @@ El [PR #9](https://github.com/javierbeargrill-afk/javier-bear-grill-menu/pull/9)
 - Enlaces internos, sitemap de tres URLs y actualización diaria idempotente.
 - Enlace oficial de reseñas con invitación neutral. Sin cambios a precios, stock, DB, horarios ni datos privados.
 - 20 pruebas locales y controles de seguridad/JS aprobados; despliegue por PR.
+
+### 2026-12-27 — Inventario: debería / hay / diferencia
+- `inventario.html`: al enviar el conteo muestra lo que debería haber, lo contado y la diferencia. Mientras se cuenta no se muestra el valor esperado.
+- Vista de consulta con `ver=1` en el mismo enlace del personal. Los valores esperados vienen de JBG Análisis por la función `jbg-inventario-csv`; la página no calcula ni guarda claves.
+- Sin cambios al menú, precios, pedidos ni horarios. Controles de seguridad, sintaxis y 20 pruebas aprobados.
