@@ -90,3 +90,8 @@ El [PR #9](https://github.com/javierbeargrill-afk/javier-bear-grill-menu/pull/9)
 - `inventario.html`: al enviar el conteo muestra lo que debería haber, lo contado y la diferencia. Mientras se cuenta no se muestra el valor esperado.
 - Vista de consulta con `ver=1` en el mismo enlace del personal. Los valores esperados vienen de JBG Análisis por la función `jbg-inventario-csv`; la página no calcula ni guarda claves.
 - Sin cambios al menú, precios, pedidos ni horarios. Controles de seguridad, sintaxis y 20 pruebas aprobados.
+
+### 2026-12-27 — Admin: pestaña Inventario y enlaces
+- El Panel Admin muestra lo que debería haber, lo contado y la diferencia, y enlaces a los libros de trabajo.
+- Los enlaces y la clave del inventario los entrega la función `jbg-admin-enlaces` solo con sesión de admin válida; no están en el repositorio.
+- Sin cambios al menú público, precios, pedidos ni horarios.
