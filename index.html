@@ -236,6 +236,14 @@
   .admin-input:focus { border-color:var(--yellow); box-shadow:0 0 0 2px rgba(255,135,50,.12); }
   .admin-label { font-size:10px; color:var(--muted); text-transform:uppercase; letter-spacing:0.5px; margin-bottom:4px; display:block; }
   .admin-msg { font-size:12px; color:var(--muted); text-align:center; min-height:18px; padding:4px 0; }
+  .inv-tabla { width:100%; border-collapse:collapse; font-size:13px; margin:6px 0 14px; color:var(--text); }
+  .inv-tabla th { font-size:11px; color:var(--muted); text-align:left; padding:6px 4px; border-bottom:1px solid var(--border); }
+  .inv-tabla td { padding:7px 4px; border-bottom:1px solid var(--border); vertical-align:top; }
+  .inv-tabla small { display:block; color:var(--muted); font-size:11px; }
+  .inv-tabla .n { text-align:right; white-space:nowrap; font-weight:700; }
+  .inv-tabla .g td { color:var(--yellow); font-family:'Oswald'; font-size:15px; padding-top:12px; }
+  .inv-tabla .falta { color:#c0261a; } .inv-tabla .sobra { color:#9a6200; } .inv-tabla .bien { color:#0f7a3c; }
+  .inv-titulo { font-family:'Oswald'; color:var(--yellow); font-size:17px; margin:10px 0 2px; }
   .admin-msg.ok    { color:#25D366; }
   .admin-msg.error { color:var(--red); }
   .stat-grid { display:grid; grid-template-columns:repeat(2,1fr); gap:8px; margin-bottom:14px; }
@@ -1135,6 +1143,7 @@
       </div>
       <div class="admin-tabs">
         <button class="admin-tab active" onclick="switchTab('tab-general',this)">🏠 General</button>
+        <button class="admin-tab" onclick="switchTab('tab-inventario',this)">📦 Inventario</button>
         <button class="admin-tab" onclick="switchTab('tab-badges',this)">🏅 Badges</button>
         <button class="admin-tab" onclick="switchTab('tab-pedidos',this)">📋 Pedidos</button>
         <button class="admin-tab" onclick="switchTab('tab-horarios',this)">🕐 Horarios</button>
@@ -1164,6 +1173,12 @@
         <button class="admin-btn secondary" id="testModeBtn" onclick="toggleTestMode()">🧪 Modo prueba: OFF</button>
         <button class="admin-btn danger"    onclick="limpiarCache()">🗑️ Limpiar caché local</button>
         <p class="admin-msg" id="adminMsg"></p>
+      </div>
+      <div id="tab-inventario" class="admin-panel">
+        <p class="admin-msg" id="inventarioMsg" role="status"></p>
+        <div id="inventarioTabla"></div>
+        <button class="admin-btn secondary" onclick="cargarInventarioAdmin()" style="margin-top:10px;">↻ Actualizar</button>
+        <div id="inventarioEnlaces" style="margin-top:14px;"></div>
       </div>
       <div id="tab-badges" class="admin-panel">
         <p style="font-size:12px;color:var(--muted);margin-bottom:8px;line-height:1.5;">Sube el reporte de ventas de Loyverse para actualizar los badges ⭐ y 🔥 del menú.</p>
@@ -1350,6 +1365,8 @@
 // ══════════════════════════════════════════
 const APP_VERSION = '2.6.2';
 const SUPABASE_FUNC_URL = 'https://uazonbacmpwuznugirru.supabase.co/functions/v1/loyverse-menu';
+const ADMIN_ENLACES_URL = 'https://uazonbacmpwuznugirru.supabase.co/functions/v1/jbg-admin-enlaces';
+const INVENTARIO_API_URL = 'https://uazonbacmpwuznugirru.supabase.co/functions/v1/jbg-inventario';
 const ADMIN_API_URL = 'https://uazonbacmpwuznugirru.supabase.co/functions/v1/admin-api';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVhem9uYmFjbXB3dXpudWdpcnJ1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI2NDYzNTAsImV4cCI6MjA4ODIyMjM1MH0.87QkFnCL1AfI3oUu8bR2NPuUD44n3BfUX1nA-Bb360I';
 const CACHE_REST_URL    = 'https://uazonbacmpwuznugirru.supabase.co/rest/v1/menu_cache?id=eq.1&select=data,updated_at';
@@ -2630,12 +2647,53 @@ function switchTab(tabId, btn) {
   btn.classList.add('active');
   if (tabId==='tab-pedidos')   cargarPedidos();
   if (tabId==='tab-stats')     cargarStats();
+  if (tabId==='tab-inventario') cargarInventarioAdmin();
   if (tabId==='tab-horarios')  renderHorariosEditor();
   if (tabId==='tab-productos') renderProductosToggle();
   if (tabId==='tab-banner')    cargarBannerEnForm();
   if (tabId==='tab-promos')    cargarPromosEnForm();
   if (tabId==='tab-zonas')     renderZonasAdmin();
   if (tabId==='tab-general')   { renderEstadoAtencionAdmin(); refrescarHorario(); cargarStatsGenerales(); }
+}
+
+// Inventario en el admin: debería / hay. Los enlaces y la clave llegan del servidor solo con sesión de admin.
+const invNum = v => v===null||v===undefined ? '–' : (Math.round(v*100)/100).toLocaleString('es-PA',{maximumFractionDigits:2});
+const invDia = f => /^\d{4}-\d{2}-\d{2}$/.test(f||'') ? f.slice(8,10)+'/'+f.slice(5,7) : 'sin dato';
+function invTabla(filas, comparar){
+  const grupos=[...new Set(filas.map(f=>f.it.grupo))];
+  const dif=f=>{
+    if(f.debia===null||f.debia===undefined||f.hay===null||f.hay===undefined) return '<td class="n">–</td>';
+    const d=Math.round((f.hay-f.debia)*1000)/1000, tol=Math.max(f.it.unidad==='kg'?0.05:0.5,Math.abs(f.debia)*0.02);
+    const c=Math.abs(d)<=tol?'bien':(d<0?'falta':'sobra');
+    return `<td class="n ${c}">${d>0?'+':''}${escapeHtml(invNum(d))}<small>${c==='bien'?'cuadra':c}</small></td>`;
+  };
+  return `<table class="inv-tabla"><thead><tr><th>Insumo</th><th class="n">Debería</th>${comparar?'<th class="n">Hay</th><th class="n">Diferencia</th>':''}</tr></thead><tbody>${grupos.map(g=>
+    `<tr class="g"><td colspan="${comparar?4:2}">${escapeHtml(g)}</td></tr>`+filas.filter(f=>f.it.grupo===g).map(f=>
+      `<tr><td>${escapeHtml(f.it.nombre)}<small>${escapeHtml(f.it.unidad_label)}</small></td><td class="n">${escapeHtml(invNum(f.debia))}</td>${comparar?`<td class="n">${escapeHtml(invNum(f.hay))}</td>`+dif(f):''}</tr>`).join('')).join('')}</tbody></table>`;
+}
+async function cargarInventarioAdmin(){
+  setAdminMsg('inventarioMsg','⏳ Cargando inventario...');
+  try{
+    const r=await fetch(ADMIN_ENLACES_URL,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+adminToken},body:'{}'});
+    const e=await r.json().catch(()=>({}));
+    if(!r.ok) throw new Error(e.error||'No se pudieron cargar los enlaces');
+    document.getElementById('inventarioEnlaces').innerHTML=e.grupos.map(g=>`<p class="inv-titulo">${escapeHtml(g.titulo)}</p>`+g.enlaces.map(x=>
+      `<a class="admin-btn ${x.principal?'primary':'secondary'}" style="text-decoration:none;flex-direction:column;align-items:flex-start;gap:2px;" target="_blank" rel="noopener noreferrer" href="${escapeHtml(x.url)}">${escapeHtml(x.nombre)}<small style="font-family:'Nunito';font-weight:400;font-size:11px;">${escapeHtml(x.detalle)}</small></a>`).join('')).join('');
+    const k=new URL(e.grupos[0].enlaces[0].url).searchParams.get('k');
+    const q=await fetch(INVENTARIO_API_URL+'?ver=1&k='+encodeURIComponent(k));
+    const j=await q.json().catch(()=>({}));
+    if(!q.ok) throw new Error(j.error||'No se pudo cargar el inventario');
+    const t=j.teorico, c=j.comparacion, ventas=o=>`<p style="font-size:11px;color:var(--muted);margin:2px 0 4px;">Ventas cargadas: PedidosYa hasta el ${invDia(o.ventas_peya)}, directas hasta el ${invDia(o.ventas_directo)}. El guion quiere decir que falta un conteo claro.</p>`;
+    let html='';
+    if(c && c.lineas.some(l=>l.debia!==null)){
+      const m=Object.fromEntries(c.lineas.map(l=>[l.sku,l]));
+      const dia=new Date(c.creado).toLocaleDateString('es-PA',{day:'2-digit',month:'2-digit',timeZone:'America/Panama'});
+      html+=`<p class="inv-titulo">Conteo del ${escapeHtml(dia)}: debería / hay</p>`+ventas(c)+invTabla(j.insumos.filter(i=>m[i.sku]).map(it=>({it,debia:m[it.sku].debia,hay:m[it.sku].hay})),true);
+    }
+    html+=t?`<p class="inv-titulo">Debería haber ahora</p>`+ventas(t)+invTabla(j.insumos.map(it=>({it,debia:t.datos[it.sku]??null})),false):'<p class="admin-msg">Todavía no hay inventario teórico.</p>';
+    document.getElementById('inventarioTabla').innerHTML=html;
+    setAdminMsg('inventarioMsg','');
+  }catch(e){ setAdminMsg('inventarioMsg','❌ '+e.message,'error'); }
 }
 
 async function abrirAdmin(){
