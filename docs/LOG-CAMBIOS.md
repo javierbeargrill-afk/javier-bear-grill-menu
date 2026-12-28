@@ -2,6 +2,10 @@
 
 Este registro conserva cambios comprobados. Documentar un resultado operativo no implica que todas las herramientas utilizadas estén incorporadas al repositorio.
 
+## 2026-12-27 — Foto de la orden de 3 tortitas (v2.6.4)
+
+`assets/tortitas-papa-3.jpg` muestra 3 tortitas pequeñas. Es un montaje hecho a partir de `assets/tortita-papa.jpg`, no una foto real del plato; reemplazarla cuando haya una. Sin cambios de precios ni pedidos.
+
 ## 2026-12-27 — Descripciones de Loyverse y tortita x3 (v2.6.3)
 
 Se quitan de `menuDisplayOverrides` los textos fijos de Clásica, Doble, Triple, Rompe Yema y Yaj, que todavía prometían tocino y pepinillo y tapaban la descripción de Loyverse. La foto de la tortita pasa al nombre nuevo "Tortita de papa rallada (3 uds.)". Las descripciones de Loyverse se muestran con tildes y eñes en vez de códigos HTML. Sin cambios de precios, pedidos ni funciones.
