@@ -74,6 +74,24 @@ table.cmp{width:100%;border-collapse:collapse;text-align:left;font-size:15px;mar
 .cmp .n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 .cmp .falta{color:var(--bad);font-weight:800}.cmp .sobra{color:var(--warn);font-weight:800}.cmp .bien{color:var(--ok);font-weight:800}
 .cmp tr.g td{color:var(--or);font-family:Oswald,sans-serif;font-size:17px;padding-top:16px}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 14px}
+.seg.two{grid-template-columns:1fr 1fr}
+.seg button{min-height:48px;border-radius:10px;border:1.5px solid var(--line);background:#120500;font-weight:700;font-size:14px;line-height:1.2;padding:6px}
+.seg button.on,.fr button.on{background:var(--or);border-color:var(--or);color:#1a0800}
+.f{margin-top:12px}
+.f .t{font-weight:700;font-size:15px;margin-bottom:6px}
+.st{display:grid;grid-template-columns:56px minmax(0,1fr) 56px;gap:8px}
+.st button{height:50px;border-radius:10px;border:1.5px solid var(--line);background:#120500;font-size:24px;font-weight:800}
+.st input{text-align:center;font-weight:800;font-size:20px;height:50px}
+.fr{display:grid;grid-template-columns:1.25fr 1fr 1fr 1fr 1.25fr;gap:6px}
+.fr button{height:48px;border-radius:10px;border:1.5px solid var(--line);background:#120500;font-weight:800;font-size:15px;padding:0}
+.btn.no.on{background:var(--warn);border-color:var(--warn);color:#2a1c00}
+.btn.ex.on{border-color:var(--or);color:var(--or)}
+.it textarea{margin-top:10px}
+.it.off .f{display:none}
+.it.rev{border-color:var(--warn)}
+.tot{color:var(--mute);font-weight:700}
+.rv{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-top:10px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -92,170 +110,179 @@ table.cmp{width:100%;border-collapse:collapse;text-align:left;font-size:15px;mar
 <script>
 {
 const API = "https://uazonbacmpwuznugirru.supabase.co/functions/v1/jbg-inventario";
-const KEY = new URLSearchParams(location.search).get("k") || "";
-const VER = new URLSearchParams(location.search).get("ver") === "1"; // pantalla de Javier: debería / hay
+const Q = new URLSearchParams(location.search);
+const KEY = Q.get("k") || "", ADMIN = Q.get("admin") || "";
+const VER = Q.get("ver") === "1"; // pantalla de Javier: debería / hay
+const DEMO = window.JBG_DEMO || null; // vista de prueba: no envía nada
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const num = (v) => { const t = String(v ?? "").trim().replace(",", "."); if (t === "") return null; const n = Number(t); return isFinite(n) && n >= 0 ? n : NaN; };
-const fmt = (n, u) => (u === "kg" ? (Math.round(n * 1000) / 1000).toLocaleString("es-PA", { maximumFractionDigits: 3 }) + " kg" : (Math.round(n * 100) / 100).toLocaleString("es-PA", { maximumFractionDigits: 2 }) + (n === 1 ? " unidad" : " unidades"));
+const fmt = (n, it) => (Math.round(n * 100) / 100).toLocaleString("es-PA", { maximumFractionDigits: 2 }) + " " + it.unidad_label;
 const hoy = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
-const DKEY = "jbg_inv_borrador_v1";
+const DKEY = "jbg_inv_borrador_v2";
+const MOMENTOS = [["antes", "Antes de abrir"], ["servicio", "En servicio"], ["cierre", "Al cerrar"]];
+const FRACC = [[0, "Nada"], [0.25, "¼"], [0.5, "½"], [0.75, "¾"], [1, "Llena"]];
 
-let insumos = [];
-// estado: { nombre, nota, items: { sku: { rows:[{p:index, q:"texto"}], zero:bool } } }
-let st = { nombre: "", nota: "", fecha: hoy(), items: {} };
-
-function load() {
-  try { const d = JSON.parse(localStorage.getItem(DKEY) || "null"); if (d && d.fecha === hoy()) st = d; else if (d && d.nombre) st.nombre = d.nombre; } catch (e) {}
-}
+let todos = [], insumos = [];
+const nuevo = (nombre) => ({ nombre, nota: "", fecha: hoy(), momento: "", modo: "semanal", items: {} });
+let st = nuevo("");
+function load() { try { const d = JSON.parse(localStorage.getItem(DKEY) || "null"); if (d && d.fecha === hoy()) st = d; else if (d && d.nombre) st.nombre = d.nombre; } catch (e) {} }
 function save() { try { localStorage.setItem(DKEY, JSON.stringify(st)); } catch (e) {} }
-
-function itemState(sku) {
-  if (!st.items[sku]) st.items[sku] = { rows: [{ p: 0, q: "" }], zero: false };
-  return st.items[sku];
+// estado de un insumo: v = lo escrito en cada forma, cero = no hay, no = no lo conté, ex = nota abierta
+function est(sku) { return st.items[sku] || (st.items[sku] = { v: {}, cero: false, no: false, ex: false, nota: "" }); }
+const formas = (it) => (it.formas && it.formas.length ? it.formas : it.presentaciones.map((p) => ({ t: p.nombre, c: p.contenido })));
+const lugar = (it) => it.lugar || it.grupo;
+function filtra() {
+  const l = st.modo === "completo" ? todos : todos.filter((i) => i.frecuencia !== "mensual");
+  const orden = [...new Set(todos.map(lugar))];
+  insumos = [...l].sort((a, b) => orden.indexOf(lugar(a)) - orden.indexOf(lugar(b)) || a.orden - b.orden);
 }
 function total(it) {
-  const s = itemState(it.sku);
-  if (s.zero) return { ok: true, v: 0 };
+  const s = est(it.sku), nota = (s.nota || "").trim() !== "";
+  if (s.no) return { ok: true, no: true, v: null };
+  if (s.cero) return { ok: true, v: 0 };
   let v = 0, any = false, bad = false;
-  for (const r of s.rows) {
-    const n = num(r.q);
-    if (n === null) continue;
-    if (isNaN(n)) { bad = true; continue; }
-    any = true; v += n * (it.presentaciones[r.p]?.contenido ?? 0);
-  }
-  return { ok: any && !bad, v, bad };
+  formas(it).forEach((f, i) => { const n = num(s.v[i]); if (n === null) return; if (isNaN(n)) { bad = true; return; } any = true; v += n * f.c; });
+  if (bad) return { ok: false, bad, v: null };
+  if (any) return { ok: true, v };
+  return nota ? { ok: true, solo: true, v: null } : { ok: false, v: null };
 }
 
 function render() {
-  const groups = [...new Set(insumos.map((i) => i.grupo))];
-  $("#nav").innerHTML = groups.map((g, i) => `<a href="#g${i}" data-g="${i}">${esc(g)}</a>`).join("");
+  filtra();
+  const gs = [...new Set(insumos.map(lugar))];
+  const nS = todos.filter((i) => i.frecuencia !== "mensual").length;
+  $("#nav").innerHTML = gs.map((g, i) => `<a href="#g${i}" data-g="${i}">${esc(g)}</a>`).join("");
   $("#main").innerHTML = `
+    ${DEMO ? `<div class="msg okm">Vista de prueba: puedes tocar todo, no se envía ni se guarda nada.</div>` : ""}
     <div class="intro">
-      <p>Cuenta todo lo que hay en el local. En cada ingrediente escoge <b>cómo viene</b> (bolsa, paquete, kilos sueltos…) y pon <b>cuántos hay</b>. La página hace la cuenta sola. Si no hay nada, toca <b>No hay</b>.</p>
+      <p>Cuenta lo que ves, como lo ves: bolsas, paquetes, piezas. El sistema hace las cuentas. Si algo no se entiende, toca <b>Explicar</b> y dilo con tus palabras.</p>
       <label class="big" for="nombre">Tu nombre</label>
-      <input type="text" id="nombre" autocomplete="name" placeholder="Quién está contando" value="${esc(st.nombre)}">
+      <input type="text" id="nombre" autocomplete="name" placeholder="Quién está contando" value="${esc(st.nombre)}" style="margin-bottom:14px">
+      <label class="big">¿Cuándo estás contando?</label>
+      <div class="seg" id="momento">${MOMENTOS.map(([k, t]) => `<button type="button" data-mom="${k}" class="${st.momento === k ? "on" : ""}" aria-pressed="${st.momento === k}">${t}</button>`).join("")}</div>
+      <label class="big">¿Qué lista?</label>
+      <div class="seg two" style="margin-bottom:0"><button type="button" data-modo="semanal" class="${st.modo !== "completo" ? "on" : ""}">Semanal (${nS})</button><button type="button" data-modo="completo" class="${st.modo === "completo" ? "on" : ""}">Completa (${todos.length})</button></div>
     </div>
-    ${groups.map((g, gi) => `<section id="g${gi}"><h2>${esc(g)}</h2>${insumos.filter((i) => i.grupo === g).map(card).join("")}</section>`).join("")}
+    ${gs.map((g, gi) => `<section id="g${gi}"><h2>${esc(g)}</h2>${insumos.filter((i) => lugar(i) === g).map(card).join("")}</section>`).join("")}
     <div class="intro" style="margin-top:20px">
-      <label class="big" for="nota">Algo que Javier deba saber (opcional)</label>
-      <textarea id="nota" rows="3" placeholder="Ej.: la carne de la nevera 2 está descongelada">${esc(st.nota)}</textarea>
+      <label class="big" for="nota">Algo más que Javier deba saber (opcional)</label>
+      <textarea id="nota" rows="3" placeholder="Ej.: se dañó una bolsa de papas">${esc(st.nota)}</textarea>
     </div>`;
   $("#foot").hidden = false;
-  insumos.forEach(refresh);
-  progress();
+  insumos.forEach(refresh); progress();
 }
-
 function card(it) {
-  const s = itemState(it.sku);
-  return `<div class="it" id="c_${esc(it.sku)}" data-sku="${esc(it.sku)}">
-    <div class="ih"><div class="nm">${esc(it.nombre)}</div><div class="un">en ${esc(it.unidad_label)}</div></div>
-    ${it.nota ? `<p class="nota">${esc(it.nota)}</p>` : ""}
-    <div class="rows">${s.rows.map((r, ri) => rowHtml(it, r, ri)).join("")}</div>
+  const s = est(it.sku);
+  return `<div class="it ${s.cero || s.no ? "off" : ""}" id="c_${esc(it.sku)}" data-sku="${esc(it.sku)}">
+    <div class="nm">${esc(it.nombre)}</div>
+    ${it.ayuda ? `<p class="nota">${esc(it.ayuda)}</p>` : ""}
+    ${formas(it).map((f, i) => `<div class="f" data-i="${i}"><div class="t">${esc(f.t)}</div>${f.f
+      ? `<div class="fr">${FRACC.map(([v, t]) => `<button type="button" data-fr="${v}" class="${String(s.v[i] ?? "") === String(v) ? "on" : ""}" aria-label="${esc(f.t)}: ${t}">${t}</button>`).join("")}</div>`
+      : `<div class="st"><button type="button" data-d="-1" aria-label="Quitar uno">−</button><input inputmode="decimal" aria-label="${esc(it.nombre)}: ${esc(f.t)}" placeholder="0" value="${esc(s.v[i] ?? "")}"><button type="button" data-d="1" aria-label="Agregar uno">+</button></div>`}</div>`).join("")}
+    ${s.ex ? `<textarea rows="2" class="nt" aria-label="Explica ${esc(it.nombre)}" placeholder="Di lo que ves, con tus palabras">${esc(s.nota)}</textarea>` : ""}
     <div class="acts">
-      <button class="btn add" type="button">+ Otra forma</button>
-      <button class="btn zero ${s.zero ? "on" : ""}" type="button" aria-pressed="${s.zero}">No hay (0)</button>
+      <button class="btn zero ${s.cero ? "on" : ""}" type="button" aria-pressed="${s.cero}">No hay</button>
+      <button class="btn no ${s.no ? "on" : ""}" type="button" aria-pressed="${s.no}">No lo conté</button>
+      <button class="btn ex ${s.ex ? "on" : ""}" type="button" aria-pressed="${s.ex}">Explicar</button>
     </div>
     <div class="tot" id="t_${esc(it.sku)}"></div>
   </div>`;
 }
-function rowHtml(it, r, ri) {
-  const s = itemState(it.sku);
-  return `<div class="row" data-ri="${ri}">
-    <select aria-label="Cómo viene ${esc(it.nombre)}" ${s.zero ? "disabled" : ""}>${it.presentaciones.map((p, pi) => `<option value="${pi}" ${pi === r.p ? "selected" : ""}>${esc(p.nombre)}</option>`).join("")}</select>
-    <input inputmode="decimal" aria-label="Cantidad ${esc(it.nombre)}" placeholder="0" value="${esc(r.q)}" ${s.zero ? "disabled" : ""}>
-    <button class="x" type="button" aria-label="Quitar" ${s.rows.length < 2 ? "style=\"visibility:hidden\"" : ""}>×</button>
-  </div>`;
-}
-
 function refresh(it) {
-  const el = document.getElementById("c_" + it.sku), t = document.getElementById("t_" + it.sku);
-  if (!el) return;
-  const r = total(it);
-  const s = itemState(it.sku);
-  const high = r.ok && it.max_razonable != null && r.v > Number(it.max_razonable);
-  el.classList.toggle("ok", r.ok && !high);
-  el.classList.toggle("alert", high || r.bad);
-  t.className = "tot" + (high || r.bad ? " w" : "");
+  const el = document.getElementById("c_" + it.sku), t = document.getElementById("t_" + it.sku); if (!el) return;
+  const r = total(it), s = est(it.sku), nota = (s.nota || "").trim() !== "";
+  const alto = r.ok && r.v !== null && it.max_razonable != null && r.v > Number(it.max_razonable);
+  const rev = r.ok && (nota || r.no);
+  el.classList.toggle("ok", r.ok && !alto && !rev); el.classList.toggle("alert", !!(alto || r.bad)); el.classList.toggle("rev", !!rev);
+  t.className = "tot" + (alto || r.bad ? " w" : "");
   if (r.bad) t.textContent = "Revisa el número: solo dígitos, con punto o coma.";
-  else if (s.zero) t.innerHTML = "Total: <b>0</b> (no hay)";
-  else if (r.ok) t.innerHTML = "Total: <b>" + esc(fmt(r.v, it.unidad)) + "</b>" + (high ? " · ¿Seguro? Es mucho" : "");
+  else if (r.no) t.textContent = "Sin contar. No pasa nada: no se toma como falta.";
+  else if (r.solo) t.textContent = "Javier revisará tu explicación.";
+  else if (r.ok) t.innerHTML = (s.cero ? "No hay" : "El sistema anota: <b>" + esc(fmt(r.v, it)) + "</b>") + (alto ? " · ¿Seguro? Es mucho" : "") + (nota ? " · Javier lo revisará" : "");
   else t.textContent = "Falta contar";
 }
+const faltaDato = () => (!(st.nombre || "").trim() ? "Escribe tu nombre arriba" : !st.momento ? "Marca cuándo estás contando" : "");
 function progress() {
-  const n = insumos.filter((i) => total(i).ok).length;
+  const n = insumos.filter((i) => total(i).ok).length, gs = [...new Set(insumos.map(lugar))];
   $("#cnt").textContent = n + " de " + insumos.length;
   $("#bar").style.width = (insumos.length ? (100 * n) / insumos.length : 0) + "%";
-  const groups = [...new Set(insumos.map((i) => i.grupo))];
-  document.querySelectorAll("#nav a").forEach((a) => {
-    const g = groups[+a.dataset.g];
-    a.classList.toggle("done", insumos.filter((i) => i.grupo === g).every((i) => total(i).ok));
-  });
-  const name = (st.nombre || "").trim();
-  const faltan = insumos.length - n;
+  document.querySelectorAll("#nav a").forEach((a) => a.classList.toggle("done", insumos.filter((i) => lugar(i) === gs[+a.dataset.g]).every((i) => total(i).ok)));
   $("#send").disabled = false;
-  $("#send").textContent = faltan ? `Faltan ${faltan} · ir al siguiente` : (name ? "Enviar conteo" : "Escribe tu nombre arriba");
+  $("#send").textContent = insumos.length - n ? `Faltan ${insumos.length - n} · ir al siguiente` : faltaDato() || "Enviar conteo";
 }
-
-function bySku(sku) { return insumos.find((i) => i.sku === sku); }
-
+const bySku = (sku) => todos.find((i) => i.sku === sku);
+function redraw(it, foco) {
+  const c = document.getElementById("c_" + it.sku), tmp = document.createElement("div");
+  tmp.innerHTML = card(it); c.replaceWith(tmp.firstElementChild); save(); refresh(it); progress();
+  if (foco) document.querySelector("#c_" + CSS.escape(it.sku) + " " + foco)?.focus();
+}
 document.addEventListener("input", (e) => {
   const el = e.target;
   if (el.id === "nombre") { st.nombre = el.value; save(); progress(); return; }
   if (el.id === "nota") { st.nota = el.value; save(); return; }
-  const c = el.closest(".it"); if (!c) return;
-  const it = bySku(c.dataset.sku), s = itemState(it.sku);
-  const ri = +el.closest(".row").dataset.ri;
-  if (el.tagName === "SELECT") s.rows[ri].p = +el.value; else s.rows[ri].q = el.value;
+  const c = el.closest(".it"); if (!c || !c.id) return;
+  const it = bySku(c.dataset.sku), s = est(it.sku);
+  if (el.classList.contains("nt")) s.nota = el.value; else s.v[el.closest(".f").dataset.i] = el.value;
   save(); refresh(it); progress();
 });
-document.addEventListener("change", (e) => { if (e.target.tagName === "SELECT") e.target.dispatchEvent(new Event("input", { bubbles: true })); });
 document.addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.mom) { st.momento = b.dataset.mom; save(); document.querySelectorAll("#momento button").forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); }); progress(); return; }
+  if (b.dataset.modo) { st.modo = b.dataset.modo; save(); const y = scrollY; render(); scrollTo(0, y); return; }
+  if (b.dataset.res) return resolver(b);
   const c = b.closest(".it");
-  if (c) {
-    const it = bySku(c.dataset.sku), s = itemState(it.sku);
-    if (b.classList.contains("add")) { s.zero = false; s.rows.push({ p: Math.min(1, it.presentaciones.length - 1), q: "" }); }
-    else if (b.classList.contains("zero")) { s.zero = !s.zero; }
-    else if (b.classList.contains("x")) { s.rows.splice(+b.closest(".row").dataset.ri, 1); }
-    else return;
-    save();
-    const tmp = document.createElement("div"); tmp.innerHTML = card(it); c.replaceWith(tmp.firstElementChild);
-    refresh(it); progress();
-    if (b.classList.contains("add")) { const ins = document.querySelectorAll("#c_" + CSS.escape(it.sku) + " .row input"); ins[ins.length - 1]?.focus(); }
+  if (c && c.id) {
+    const it = bySku(c.dataset.sku), s = est(it.sku), f = b.closest(".f");
+    if (b.dataset.d) { const n = num(s.v[f.dataset.i]); const v = String(Math.max(0, (n && !isNaN(n) ? n : 0) + Number(b.dataset.d))); s.v[f.dataset.i] = v; f.querySelector("input").value = v; save(); refresh(it); progress(); return; }
+    if (b.dataset.fr !== undefined) { s.v[f.dataset.i] = b.dataset.fr; f.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b)); save(); refresh(it); progress(); return; }
+    if (b.classList.contains("zero")) { s.cero = !s.cero; s.no = false; return redraw(it); }
+    if (b.classList.contains("no")) { s.no = !s.no; s.cero = false; return redraw(it); }
+    if (b.classList.contains("ex")) { s.ex = !s.ex; if (!s.ex) s.nota = ""; return redraw(it, s.ex ? "textarea" : null); }
     return;
   }
   if (b.id === "send") return onSend();
+  if (b.dataset.ir) { closeDlg(); return ir(b.dataset.ir); }
   if (b.dataset.act === "cancel") return closeDlg();
   if (b.dataset.act === "confirm") return doSend();
-  if (b.dataset.act === "nuevo") { st = { nombre: st.nombre, nota: "", fecha: hoy(), items: {} }; save(); closeDlg(); render(); scrollTo(0, 0); }
+  if (b.dataset.act === "nuevo") { st = nuevo(st.nombre); save(); closeDlg(); render(); scrollTo(0, 0); }
 });
-
-function onSend() {
-  const missing = insumos.find((i) => !total(i).ok);
-  if (missing) { const el = document.getElementById("c_" + missing.sku); el.scrollIntoView({ behavior: "smooth", block: "center" }); el.querySelector("input:not([disabled])")?.focus({ preventScroll: true }); return; }
-  if (!(st.nombre || "").trim()) { const n = $("#nombre"); n.scrollIntoView({ behavior: "smooth", block: "center" }); n.focus({ preventScroll: true }); return; }
-  const altos = insumos.filter((i) => i.max_razonable != null && total(i).v > Number(i.max_razonable));
-  openDlg(`<h2>¿Enviar el conteo?</h2>
-    <p>Contó: <b>${esc(st.nombre)}</b> · ${insumos.length} ingredientes.</p>
-    ${altos.length ? `<p style="color:var(--warn);font-weight:700">Revisa, se ven muy altos:</p><ul>${altos.map((i) => `<li>${esc(i.nombre)}: ${esc(fmt(total(i).v, i.unidad))}</li>`).join("")}</ul>` : ""}
-    <p style="color:var(--mute)">Después de enviarlo, Javier lo revisa antes de que cuente.</p>
-    <div class="two"><button class="btn" data-act="cancel" type="button">Volver</button><button class="send" data-act="confirm" type="button">Enviar</button></div>`);
+function ir(sku) { const el = document.getElementById("c_" + sku); el?.scrollIntoView({ behavior: "smooth", block: "center" }); }
+const lineas = () => insumos.map((it) => {
+  const s = est(it.sku), r = total(it), nota = (s.nota || "").trim();
+  const detalle = s.no || s.cero ? [] : formas(it).map((f, i) => ({ presentacion: f.t, cantidad: num(s.v[i]), contenido: f.c })).filter((d) => d.cantidad !== null);
+  return { sku: it.sku, cantidad: r.v === null ? null : Math.round(r.v * 1000) / 1000, nota, detalle };
+});
+async function post(extra) {
+  if (DEMO) return DEMO.post(extra);
+  const res = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ k: KEY, ...extra }) });
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok || !j.ok) throw new Error(j.error || "No se pudo enviar.");
+  return j;
+}
+async function onSend() {
+  const m = insumos.find((i) => !total(i).ok);
+  if (m) return ir(m.sku);
+  if (faltaDato()) { const n = !(st.nombre || "").trim() ? $("#nombre") : $("#momento"); n.scrollIntoView({ behavior: "smooth", block: "center" }); n.focus?.({ preventScroll: true }); return; }
+  openDlg(`<h2>Un momento…</h2><p style="color:var(--mute)">Revisando los números.</p>`);
+  // El servidor solo dice cuáles volver a mirar; nunca cuánto debería haber.
+  let raros = []; try { raros = (await post({ accion: "revisar", lineas: lineas() })).raros || []; } catch (e) {}
+  const altos = insumos.filter((i) => i.max_razonable != null && total(i).v > Number(i.max_razonable)).map((i) => i.sku);
+  const ver = insumos.filter((i) => raros.includes(i.sku) || altos.includes(i.sku));
+  const sin = insumos.filter((i) => total(i).no).length, exp = insumos.filter((i) => (est(i.sku).nota || "").trim()).length;
+  openDlg(`<h2>${ver.length ? "Mira estos otra vez" : "¿Enviar el conteo?"}</h2>
+    ${ver.length ? `<p style="color:var(--mute)">Puede que estén bien. Revisa también cajas cerradas, el otro congelador y lo que está en uso.</p><div style="display:grid;gap:8px;margin-bottom:14px">${ver.map((i) => `<button type="button" class="btn" style="text-align:left" data-ir="${esc(i.sku)}">${esc(i.nombre)}: pusiste ${esc(fmt(total(i).v, i))}</button>`).join("")}</div>` : `<p>Contó: <b>${esc(st.nombre)}</b> · ${insumos.length} insumos.</p>`}
+    ${sin || exp ? `<p class="nota" style="margin-bottom:14px">${sin} sin contar · ${exp} con explicación.</p>` : ""}
+    <div class="two"><button class="btn" data-act="cancel" type="button">Volver</button><button class="send" data-act="confirm" type="button">${ver.length ? "Está bien, enviar" : "Enviar"}</button></div>`);
 }
 async function doSend() {
   const box = $("#dlgbox");
   box.innerHTML = `<h2>Enviando…</h2><p style="color:var(--mute)">No cierres la página.</p>`;
-  const lineas = insumos.map((it) => {
-    const s = itemState(it.sku), r = total(it);
-    return { sku: it.sku, cantidad: Math.round(r.v * 1000) / 1000, detalle: s.zero ? [{ presentacion: "No hay", cantidad: 0, contenido: 0 }] : s.rows.filter((x) => num(x.q) !== null).map((x) => ({ presentacion: it.presentaciones[x.p]?.nombre, cantidad: num(x.q), contenido: it.presentaciones[x.p]?.contenido })) };
-  });
   try {
-    const res = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ k: KEY, contado_por: st.nombre.trim(), nota: st.nota, lineas }) });
-    const j = await res.json().catch(() => ({}));
-    if (!res.ok || !j.ok) throw new Error(j.error || "No se pudo enviar.");
+    const j = await post({ contado_por: st.nombre.trim(), nota: st.nota, momento: st.momento, modo: st.modo, lineas: lineas() });
     try { localStorage.removeItem(DKEY); } catch (e) {}
-    const f = new Date(j.creado);
-    box.innerHTML = `<div class="done-screen"><h2>¡Enviado!</h2><p>Conteo #${esc(j.id)} guardado el ${esc(f.toLocaleDateString("es-PA"))} a las ${esc(f.toLocaleTimeString("es-PA", { hour: "2-digit", minute: "2-digit" }))}.</p><p style="color:var(--mute)">Gracias, ${esc(st.nombre)}. Ya le llegó a Javier.</p></div>${j.comparacion && j.comparacion.lineas.some((l) => l.debia !== null) ? `<h2>Debería / hay</h2>${ventas(j.comparacion)}${tabla(filasDe(j.comparacion))}` : ""}<div style="text-align:center"><button class="btn" data-act="nuevo" type="button">Empezar otro conteo</button></div>`;
+    const f = new Date(j.creado), filas = filasDe(j.comparacion);
+    box.innerHTML = `<div class="done-screen"><h2>¡Enviado!</h2><p>Conteo #${esc(j.id)}, ${esc(f.toLocaleDateString("es-PA"))} a las ${esc(f.toLocaleTimeString("es-PA", { hour: "2-digit", minute: "2-digit" }))}.</p><p style="color:var(--mute)">Gracias, ${esc(st.nombre)}. Ya le llegó a Javier.</p></div>${filas.some((x) => x.debia !== null) ? `<h2>Debería / hay</h2>${ventas(j.comparacion)}${tabla(filas)}` : ""}<div style="text-align:center"><button class="btn" data-act="nuevo" type="button">Empezar otro conteo</button></div>`;
   } catch (e) {
     box.innerHTML = `<h2>No se envió</h2><div class="msg err">${esc(e.message)}</div><p style="color:var(--mute)">Lo que contaste sigue guardado en este teléfono. Revisa la señal e intenta otra vez.</p><div class="two"><button class="btn" data-act="cancel" type="button">Volver</button><button class="send" data-act="confirm" type="button">Reintentar</button></div>`;
   }
@@ -276,7 +303,7 @@ function tabla(filas, solo) { // filas: [{it, debia, hay}]
 }
 function filasDe(c) {
   const m = Object.fromEntries((c?.lineas || []).map((l) => [l.sku, l]));
-  return insumos.filter((i) => m[i.sku]).map((it) => ({ it, debia: m[it.sku].debia, hay: m[it.sku].hay }));
+  return insumos.filter((i) => m[i.sku] && !m[i.sku].arrastrado).map((it) => ({ it, debia: m[it.sku].debia, hay: m[it.sku].hay }));
 }
 function renderVer(j) {
   const t = j.teorico, c = j.comparacion, conDebia = c && c.lineas.some((l) => l.debia !== null);
@@ -289,23 +316,40 @@ function renderVer(j) {
 function openDlg(h) { $("#dlgbox").innerHTML = h; $("#dlg").classList.add("on"); }
 function closeDlg() { $("#dlg").classList.remove("on"); }
 
+
+// Pantalla de Javier para lo que quedó "Por revisar" (?admin=clave)
+function renderAdmin(j) {
+  const m = Object.fromEntries((j.insumos || []).map((i) => [i.sku, i])), c = Object.fromEntries(j.conteos.map((x) => [x.id, x]));
+  const p = j.lineas.filter((l) => l.revisar);
+  $("#nav").innerHTML = ""; $("#cnt").textContent = p.length + " por revisar"; document.querySelector(".bar").hidden = true;
+  $("#main").innerHTML = p.length ? p.map((l) => { const it = m[l.sku] || { nombre: l.sku, unidad_label: "" }; return `<div class="it rev" data-c="${l.conteo_id}" data-s="${esc(l.sku)}"><div class="nm">${esc(it.nombre)}</div><p class="nota">${esc(c[l.conteo_id]?.contado_por)} dice: “${esc(l.nota)}”</p><p class="nota">Contó: ${l.contado === null ? "sin número" : esc(fmt(Number(l.contado), it))} · Debía haber: ${l.debia === null ? "sin dato" : esc(fmt(Number(l.debia), it))}</p><div class="rv"><input inputmode="decimal" aria-label="Cantidad final en ${esc(it.unidad_label)}" placeholder="Cantidad final en ${esc(it.unidad_label)}" value="${l.contado ?? ""}"><button class="btn" type="button" data-res="1">Guardar</button></div></div>`; }).join("") : `<div class="msg okm">No hay nada por revisar.</div>`;
+}
+async function resolver(b) {
+  const el = b.closest(".it"), n = num(el.querySelector("input").value);
+  if (n === null || isNaN(n)) return el.querySelector("input").focus();
+  b.disabled = true; b.textContent = "Guardando…";
+  try { await post({ accion: "resolver", admin: ADMIN, conteo_id: +el.dataset.c, sku: el.dataset.s, cantidad: n }); el.remove(); const q = document.querySelectorAll(".it.rev").length; $("#cnt").textContent = q + " por revisar"; }
+  catch (e) { b.disabled = false; b.textContent = "Reintentar"; }
+}
 async function start() {
-  if (!KEY) { $("#main").innerHTML = `<div class="msg err">Este enlace está incompleto. Pídele a Javier el enlace de inventario.</div>`; return; }
+  if (DEMO) { todos = DEMO.insumos; render(); return; }
+  if (!KEY && !ADMIN) { $("#main").innerHTML = `<div class="msg err">Este enlace está incompleto. Pídele a Javier el enlace de inventario.</div>`; return; }
   load();
   const timer = setTimeout(() => { $("#loading") && ($("#loading").textContent = "Está tardando… revisa la señal."); }, 10000);
   try {
-    const res = await fetch(API + "?k=" + encodeURIComponent(KEY) + (VER ? "&ver=1" : ""));
-    const j = await res.json();
-    clearTimeout(timer);
+    const res = await fetch(API + (ADMIN ? "?admin=" + encodeURIComponent(ADMIN) : "?k=" + encodeURIComponent(KEY) + (VER ? "&ver=1" : "")));
+    const j = await res.json(); clearTimeout(timer);
     if (!res.ok) throw new Error(j.error || "No se pudo cargar.");
-    insumos = j.insumos || [];
-    if (VER) renderVer(j); else render();
+    if (ADMIN) return renderAdmin(j);
+    todos = j.insumos || [];
+    if (VER) { insumos = todos; renderVer(j); } else render();
   } catch (e) {
     clearTimeout(timer);
     $("#main").innerHTML = `<div class="msg err">${esc(e.message || "No se pudo cargar la lista.")}</div><button class="btn" type="button" onclick="location.reload()">Intentar de nuevo</button>`;
   }
 }
 start();
+
 }
 </script>
 </body>

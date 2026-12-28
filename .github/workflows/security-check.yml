@@ -28,3 +28,6 @@ jobs:
 
       - name: Loyverse image cache regression
         run: node tests/test_image_cache.mjs
+
+      - name: Inventory count rules
+        run: node --experimental-strip-types --test tests/inventario.test.mjs
