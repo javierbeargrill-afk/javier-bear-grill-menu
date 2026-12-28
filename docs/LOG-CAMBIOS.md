@@ -2,6 +2,10 @@
 
 Este registro conserva cambios comprobados. Documentar un resultado operativo no implica que todas las herramientas utilizadas estén incorporadas al repositorio.
 
+## 2026-12-27 — Descripciones de Loyverse y tortita x3 (v2.6.3)
+
+Se quitan de `menuDisplayOverrides` los textos fijos de Clásica, Doble, Triple, Rompe Yema y Yaj, que todavía prometían tocino y pepinillo y tapaban la descripción de Loyverse. La foto de la tortita pasa al nombre nuevo "Tortita de papa rallada (3 uds.)". Las descripciones de Loyverse se muestran con tildes y eñes en vez de códigos HTML. Sin cambios de precios, pedidos ni funciones.
+
 ## 2026-12-26 — Control de apertura y cierre (v2.6.2)
 
 En Panel Admin → General se puede elegir Abrir ahora, Cerrar ahora o Volver al horario automático. Sin selección manual se conserva el horario habitual; la selección permanece hasta volver a automático. Usa la misma configuración autenticada `jbg_config.horarios` con el campo opcional `modo_atencion` (auto/abierto/cerrado), sin alterar los horarios semanales ni desplegar funciones nuevas. El menú visible comprueba el horario al cargar, al recuperar el foco y cada 15 segundos mientras está visible. El cierre bloquea el botón de pedido y la validación de envío en el navegador; se conserva el flujo existente de WhatsApp y order-api.
