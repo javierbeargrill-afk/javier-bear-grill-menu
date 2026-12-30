@@ -103,3 +103,9 @@ El [PR #9](https://github.com/javierbeargrill-afk/javier-bear-grill-menu/pull/9)
 - El Panel Admin muestra lo que debería haber, lo contado y la diferencia, y enlaces a los libros de trabajo.
 - Los enlaces y la clave del inventario los entrega la función `jbg-admin-enlaces` solo con sesión de admin válida; no están en el repositorio.
 - Sin cambios al menú público, precios, pedidos ni horarios.
+
+### 2026-12-27 — Inventario: conteo con unidades fáciles
+- `inventario.html`: se cuenta en bolsas, paquetes, piezas o fracción del envase abierto; el sistema convierte a la unidad de JBG Análisis. Botones "No hay", "No lo conté" y "Explicar", momento del conteo y listas semanal (28) y completa (60).
+- Lo no contado o por revisar conserva lo que debía haber, para que no salga como falta ni sobrante. Las explicaciones se cierran en `?admin=`.
+- Al enviar se avisa qué insumos volver a mirar, sin mostrar lo esperado.
+- Para publicar: aplicar `supabase/migrations/20261227_inventario_facil.sql`, desplegar `jbg-inventario` y `jbg-inventario-csv`, y después fusionar. En ese orden la página anterior sigue funcionando.
