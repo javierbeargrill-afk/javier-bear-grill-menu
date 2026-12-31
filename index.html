@@ -968,8 +968,8 @@
       </div>
       <div id="tab-inventario" class="admin-panel">
         <p class="admin-msg" id="inventarioMsg" role="status"></p>
+        <button class="admin-btn secondary" onclick="cargarInventarioAdmin()" style="margin:4px 0 10px;">↻ Actualizar inventario</button>
         <div id="inventarioTabla"></div>
-        <button class="admin-btn secondary" onclick="cargarInventarioAdmin()" style="margin-top:10px;">↻ Actualizar</button>
         <div id="inventarioEnlaces" style="margin-top:14px;"></div>
       </div>
       <div id="tab-badges" class="admin-panel">
@@ -1155,7 +1155,7 @@
 // ══════════════════════════════════════════
 //  CONFIG
 // ══════════════════════════════════════════
-const APP_VERSION = '2.6.4';
+const APP_VERSION = '2.6.5';
 const SUPABASE_FUNC_URL = 'https://uazonbacmpwuznugirru.supabase.co/functions/v1/loyverse-menu';
 const ADMIN_ENLACES_URL = 'https://uazonbacmpwuznugirru.supabase.co/functions/v1/jbg-admin-enlaces';
 const INVENTARIO_API_URL = 'https://uazonbacmpwuznugirru.supabase.co/functions/v1/jbg-inventario';
@@ -1733,7 +1733,7 @@ function aplicarMenuCargado(data,updatedAt=null,guardar=true){
   iniciarWarmupImagenes(finalData);
   if(updatedAt){
     const upd=new Date(updatedAt),info=document.getElementById('adminSyncInfo');
-    if(info) info.innerText=`v${APP_VERSION} · Última sync: ${upd.toLocaleDateString('es-PA')} ${upd.toLocaleTimeString('es-PA',{hour:'2-digit',minute:'2-digit'})}`;
+    if(info) info.innerText=`v${APP_VERSION} · Menú actualizado: ${upd.toLocaleDateString('es-PA')} ${upd.toLocaleTimeString('es-PA',{hour:'2-digit',minute:'2-digit'})}`;
   }
 }
 
@@ -2460,17 +2460,48 @@ const invDia = f => /^\d{4}-\d{2}-\d{2}$/.test(f||'') ? f.slice(8,10)+'/'+f.slic
 function invTabla(filas, comparar){
   const grupos=[...new Set(filas.map(f=>f.it.grupo))];
   const dif=f=>{
-    if(f.debia===null||f.debia===undefined||f.hay===null||f.hay===undefined) return '<td class="n">–</td>';
-    const d=Math.round((f.hay-f.debia)*1000)/1000, tol=Math.max(f.it.unidad==='kg'?0.05:0.5,Math.abs(f.debia)*0.02);
+    if(f.arrastrado||f.debia===null||f.debia===undefined||f.hay===null||f.hay===undefined) return '<td class="n">–</td>';
+    const d=Math.round((f.hay-f.debia)*1000)/1000, tol=Math.max(['kg','litro'].includes(f.it.unidad)?0.05:0.5,Math.abs(f.debia)*0.02);
     const c=Math.abs(d)<=tol?'bien':(d<0?'falta':'sobra');
     return `<td class="n ${c}">${d>0?'+':''}${escapeHtml(invNum(d))}<small>${c==='bien'?'cuadra':c}</small></td>`;
   };
-  return `<table class="inv-tabla"><thead><tr><th>Insumo</th><th class="n">Debería</th>${comparar?'<th class="n">Hay</th><th class="n">Diferencia</th>':''}</tr></thead><tbody>${grupos.map(g=>
+  return `<table class="inv-tabla"><thead><tr><th>Insumo</th><th class="n">Debería</th>${comparar?'<th class="n">Contado</th><th class="n">Diferencia</th>':''}</tr></thead><tbody>${grupos.map(g=>
     `<tr class="g"><td colspan="${comparar?4:2}">${escapeHtml(g)}</td></tr>`+filas.filter(f=>f.it.grupo===g).map(f=>
-      `<tr><td>${escapeHtml(f.it.nombre)}<small>${escapeHtml(f.it.unidad_label)}</small></td><td class="n">${escapeHtml(invNum(f.debia))}</td>${comparar?`<td class="n">${escapeHtml(invNum(f.hay))}</td>`+dif(f):''}</tr>`).join('')).join('')}</tbody></table>`;
+      `<tr><td>${escapeHtml(f.it.nombre)}<small>${escapeHtml(f.it.unidad_label)}</small></td><td class="n">${escapeHtml(invNum(f.debia))}</td>${comparar?`<td class="n">${f.arrastrado?'<small>No contado</small>':escapeHtml(invNum(f.hay))}</td>`+dif(f):''}</tr>`).join('')).join('')}</tbody></table>`;
 }
-async function cargarInventarioAdmin(){
-  setAdminMsg('inventarioMsg','⏳ Cargando inventario...');
+let invAdminLoading=false;
+const invFechaHora = f => {
+  const d=new Date(f||'');
+  return Number.isNaN(d.getTime())?'sin dato':d.toLocaleString('es-PA',{timeZone:'America/Panama',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+};
+function inventarioVisible(){
+  return !!adminToken && !document.hidden &&
+    document.getElementById('adminOverlay').classList.contains('visible') &&
+    document.getElementById('tab-inventario').classList.contains('active');
+}
+function renderInventarioAdmin(j){
+  const t=j.teorico,c=j.comparacion;
+  const ventas=o=>`<p style="font-size:11px;color:var(--muted);margin:2px 0 4px;">Ventas incorporadas: PedidosYa hasta el ${invDia(o.ventas_peya)}; directas hasta el ${invDia(o.ventas_directo)}.</p>`;
+  let html='';
+  if(t){
+    const nuevo=!!c&&String(c.id)!==String(t.conteo_base);
+    html+=`<p class="inv-titulo">Existencias teóricas actuales</p><p style="font-size:11px;color:var(--muted);margin:2px 0 4px;">Cálculo de inventario: ${escapeHtml(invFechaHora(t.actualizado))} (Panamá). Conteo base #${escapeHtml(String(t.conteo_base??'sin dato'))}.</p>`+
+      ventas(t)+`<p style="font-size:11px;color:var(--muted);margin:2px 0 8px;">Conteo base + compras y entradas registradas − ventas y consumos cargados. No es un conteo nuevo; faltan las ventas posteriores a los cortes indicados.</p>`+
+      (nuevo?'<p class="admin-msg">⚠️ Hay un conteo más reciente todavía no incorporado al cálculo.</p>':'')+
+      invTabla(j.insumos.map(it=>({it,debia:t.datos[it.sku]??null})),false);
+  }else html+='<p class="admin-msg">Todavía no hay inventario teórico.</p>';
+  if(c && c.lineas.some(l=>l.debia!==null)){
+    const m=Object.fromEntries(c.lineas.map(l=>[l.sku,l]));
+    html+=`<p class="inv-titulo">Comparación del conteo físico · ${escapeHtml(invFechaHora(c.creado))}</p>`+ventas(c)+
+      '<p style="font-size:11px;color:var(--muted);margin:2px 0 8px;">Esta sección corresponde al momento del conteo; las compras posteriores aparecen arriba. Las cantidades arrastradas no confirman diferencias físicas.</p>'+
+      invTabla(j.insumos.filter(i=>m[i.sku]).map(it=>({it,debia:m[it.sku].debia,hay:m[it.sku].hay,arrastrado:m[it.sku].arrastrado})),true);
+  }
+  return html;
+}
+async function cargarInventarioAdmin(silencioso=false){
+  if(invAdminLoading)return;
+  invAdminLoading=true;
+  if(!silencioso)setAdminMsg('inventarioMsg','⏳ Cargando inventario...');
   try{
     const r=await fetch(ADMIN_ENLACES_URL,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+adminToken},body:'{}'});
     const e=await r.json().catch(()=>({}));
@@ -2478,21 +2509,15 @@ async function cargarInventarioAdmin(){
     document.getElementById('inventarioEnlaces').innerHTML=e.grupos.map(g=>`<p class="inv-titulo">${escapeHtml(g.titulo)}</p>`+g.enlaces.map(x=>
       `<a class="admin-btn ${x.principal?'primary':'secondary'}" style="text-decoration:none;flex-direction:column;align-items:flex-start;gap:2px;" target="_blank" rel="noopener noreferrer" href="${escapeHtml(x.url)}">${escapeHtml(x.nombre)}<small style="font-family:'Nunito';font-weight:400;font-size:11px;">${escapeHtml(x.detalle)}</small></a>`).join('')).join('');
     const k=new URL(e.grupos[0].enlaces[0].url).searchParams.get('k');
-    const q=await fetch(INVENTARIO_API_URL+'?ver=1&k='+encodeURIComponent(k));
+    const q=await fetch(INVENTARIO_API_URL+'?ver=1&k='+encodeURIComponent(k),{cache:'no-store'});
     const j=await q.json().catch(()=>({}));
     if(!q.ok) throw new Error(j.error||'No se pudo cargar el inventario');
-    const t=j.teorico, c=j.comparacion, ventas=o=>`<p style="font-size:11px;color:var(--muted);margin:2px 0 4px;">Ventas cargadas: PedidosYa hasta el ${invDia(o.ventas_peya)}, directas hasta el ${invDia(o.ventas_directo)}. El guion quiere decir que falta un conteo claro.</p>`;
-    let html='';
-    if(c && c.lineas.some(l=>l.debia!==null)){
-      const m=Object.fromEntries(c.lineas.map(l=>[l.sku,l]));
-      const dia=new Date(c.creado).toLocaleDateString('es-PA',{day:'2-digit',month:'2-digit',timeZone:'America/Panama'});
-      html+=`<p class="inv-titulo">Conteo del ${escapeHtml(dia)}: debería / hay</p>`+ventas(c)+invTabla(j.insumos.filter(i=>m[i.sku]).map(it=>({it,debia:m[it.sku].debia,hay:m[it.sku].hay})),true);
-    }
-    html+=t?`<p class="inv-titulo">Debería haber ahora</p>`+ventas(t)+invTabla(j.insumos.map(it=>({it,debia:t.datos[it.sku]??null})),false):'<p class="admin-msg">Todavía no hay inventario teórico.</p>';
-    document.getElementById('inventarioTabla').innerHTML=html;
+    document.getElementById('inventarioTabla').innerHTML=renderInventarioAdmin(j);
     setAdminMsg('inventarioMsg','');
-  }catch(e){ setAdminMsg('inventarioMsg','❌ '+e.message,'error'); }
+  }catch(e){ setAdminMsg('inventarioMsg','❌ No se pudo actualizar: '+e.message,'error'); }
+  finally{invAdminLoading=false;}
 }
+setInterval(()=>{if(inventarioVisible())cargarInventarioAdmin(true);},60000);
 
 async function abrirAdmin(){
   document.getElementById('adminOverlay').classList.add('visible');
