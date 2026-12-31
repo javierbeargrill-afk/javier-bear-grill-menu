@@ -2,6 +2,12 @@
 
 Este registro conserva cambios comprobados. Documentar un resultado operativo no implica que todas las herramientas utilizadas estén incorporadas al repositorio.
 
+## 2026-12-30 — Inventario: existencia teórica actual y conteo histórico (v2.6.5)
+
+Panel Admin → Inventario muestra primero el cálculo vigente de JBG Análisis: conteo base + compras/entradas − consumo de ventas y movimientos cargados. Distingue la hora del cálculo de la sincronización del menú, conserva los cortes de ventas por canal, avisa si la base de conteo está atrasada, y actualiza la lectura cada minuto sólo con el panel visible y sesión admin. La comparación física queda separada; las líneas arrastradas dicen «No contado» sin presentar una diferencia confirmada. Sigue disponible actualización manual.
+
+No se modifica el menú público, precios, horarios, pedidos ni cantidades originales. La lectura automática no importa facturas o ventas faltantes: la actualización de la fuente depende del Cargador y del cierre por canal. El aceite de freír se gestiona en L desde el conteo del 30/12, con galones/fracciones y consumo compartido; la configuración se guarda en el catálogo de inventario, no en los precios del menú. Pruebas: sintaxis del script y casos saldo actual, arrastres, base atrasada y ausencia de cálculo.
+
 ## 2026-12-27 — Foto de la orden de 3 tortitas (v2.6.4)
 
 `assets/tortitas-papa-3.jpg` muestra 3 tortitas pequeñas. Es un montaje hecho a partir de `assets/tortita-papa.jpg`, no una foto real del plato; reemplazarla cuando haya una. Sin cambios de precios ni pedidos.
